@@ -1,0 +1,82 @@
+# sinwan-ui-core — controls
+
+> Source: src/controls.tsx · Import: sinwan-ui-core/controls (also sinwan-ui-core) · Types: dist/controls.d.ts
+
+## Purpose
+
+Headless value controls: Tabs and RadioGroup (WAI-ARIA keyboard, one tab stop), Accordion, Checkbox, Switch, Toggle and ToggleGroup. Each root holds its value (controlled or not), provides it to its parts through an injection key, and renders the ARIA roles and `data-state` attributes the styled sinwan-ui components target.
+
+## API
+
+Controlled/uncontrolled: every root takes `value`/`defaultValue`/`onValueChange` (or `checked`/`defaultChecked`/`onCheckedChange`, `pressed`/`defaultPressed`/`onPressedChange`). Passing the value prop makes it controlled (SW202 when `undefined`; Toggle does not warn).
+
+- **Tabs** — `TabsRoot({ value?, defaultValue?, onValueChange?, orientation?, class? })` (`TabsKey`), `TabsList({ class?, data-variant?, aria-* })` (`role="tablist"`), `TabsTrigger({ value, disabled?, class? })` (`role="tab"`, `aria-selected`, `aria-controls`, one tab stop; Arrow keys (Left/Right horizontal, Up/Down vertical, swapped in RTL), Home and End move focus and select), `TabsContent({ value, class? })` (`role="tabpanel"`, mounted only while active).
+- **RadioGroup** — `RadioGroupRoot({ value?, defaultValue?, onValueChange?, name?, class?, aria-* })` (`role="radiogroup"`, `RadioGroupKey`; with a `name`, a hidden input submits the selected value, nothing when none), `RadioGroupItem({ value, disabled?, id?, class? })` (`role="radio"`, `aria-checked`, one tab stop, arrows move focus and selection, wrapping, RTL-aware).
+- **Accordion** — `AccordionRoot({ type? = "single" | "multiple", value?, defaultValue?, onValueChange?, collapsible? = true, class? })` (`AccordionKey`; `onValueChange` gets a string for `single`, an array for `multiple`), `AccordionItem({ value })` (`AccordionItemKey`), `AccordionTrigger` (`aria-expanded`), `AccordionContent` (`Presence`, `--radix-accordion-content-height`).
+- **Checkbox** — `CheckboxRoot({ checked?, defaultChecked?, indeterminate?, onCheckedChange?, disabled?, id?, name?, value?, aria-label?, class? })` (`role="checkbox"`, `aria-checked` true/false/`"mixed"`; a click on an indeterminate box checks it). With a `name`, a hidden input takes part in its `<form>`: submitted as `name=value` (default `"on"`) only when checked and enabled.
+- **Switch** — `SwitchRoot({ checked?, defaultChecked?, onCheckedChange?, disabled?, id?, name?, value?, data-size?, aria-* })` (`role="switch"`; with a `name`, submitted like a checkbox).
+- **Toggle** — `ToggleRoot({ pressed?, defaultPressed?, onPressedChange?, disabled? })` (`aria-pressed`).
+- **ToggleGroup** — `ToggleGroupRoot({ type?, value?, defaultValue?, onValueChange?, style?, data-*, aria-* })` (`role="group"`, `ToggleGroupKey`), `ToggleGroupItem({ value, disabled?, data-* })` (`data-state="on"|"off"`; `type="single"`: `role="radio"` + `aria-checked`, `"multiple"`: `aria-pressed`).
+- **Form reset**: Checkbox, Switch and RadioGroup with a `name` return to their default when their form is reset (uncontrolled: their own state; controlled: through the change callback).
+- Types: `AriaProps`, `RadioGroupEntry`, `RovingMove`. Re-exports `For`, `Show`, `Slot`.
+
+## How it works
+
+Roots create a local signal (or a `computed` of the controlled prop) and a setter that writes the local signal only when uncontrolled, then calls the change callback. Tabs and RadioGroup register their items in a roving-focus list (from each item's `ref`) and sort it in document order on keydown. Ids for `aria-controls`/`aria-labelledby` come from the component's position in the tree (`sinwan-ui-tabs-t0_1_2-…`), the same in server HTML and after hydration; under `mount` they are unique in the page (internal/llms.ids.txt).
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { CheckboxRoot, RadioGroupItem, RadioGroupRoot, TabsContent, TabsList, TabsRoot, TabsTrigger } from "sinwan-ui-core/controls";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const size = signal("m");
+export function Form() {
+  return (
+    <main>
+      <RadioGroupRoot aria-label="Size" value={size.value} onValueChange={(v: string) => (size.value = v)}>
+        <RadioGroupItem value="s">S</RadioGroupItem>
+        <RadioGroupItem value="m">M</RadioGroupItem>
+        <RadioGroupItem value="l">L</RadioGroupItem>
+      </RadioGroupRoot>
+      <CheckboxRoot defaultChecked name="gift" aria-label="Gift wrap" />
+      <TabsRoot defaultValue="details">
+        <TabsList aria-label="Product">
+          <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="reviews">Reviews</TabsTrigger>
+        </TabsList>
+        <TabsContent value="details">Cotton</TabsContent>
+        <TabsContent value="reviews">5 stars</TabsContent>
+      </TabsRoot>
+    </main>
+  );
+}
+
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(Form, root);
+const medium = root.querySelector<HTMLElement>("[role=radio][aria-checked=true]")!;
+medium.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+await nextTick();
+console.log(size.value, [...root.querySelectorAll("[role=radio]")].map((r) => r.getAttribute("tabindex")).join(",")); // l -1,-1,0
+root.querySelector<HTMLElement>("[role=checkbox]")!.click();
+root.querySelectorAll<HTMLElement>("[role=tab]")[1]!.click();
+await nextTick();
+console.log(root.querySelector("[role=checkbox]")!.getAttribute("aria-checked"), root.querySelector("[role=tabpanel]")!.textContent); // false 5 stars
+console.log(root.querySelector<HTMLInputElement>("input[name=gift]")!.disabled); // true
+```
+
+## Pitfalls
+
+- Pass `name` for the control to be submitted with its form (no `name`: no hidden input).
+- `TabsContent` unmounts inactive panels: state inside a panel is lost when switching tabs.
+- `AccordionRoot` `collapsible` defaults to `true` (Radix's default is `false`).
+- Before 2.0.0: Checkbox, Switch and RadioGroup were not part of forms; `ToggleGroupItem` had no `aria-pressed`/`aria-checked`; tab ids came from a page counter (server and hydration ids differed).
+
+## Related
+
+- llms.overlay.txt — Collapsible (one item), Dialog, Popover
+- llms.direction.txt — RTL arrow keys
+- internal/llms.controlled.txt — SW202

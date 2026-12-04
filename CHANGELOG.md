@@ -2,6 +2,41 @@
 
 All notable changes to this package are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package uses [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] — Layer Stack, Modal Dialogs, Form Controls, Accessible Tooltips, Agent Docs
+
+sinwan-ui-core 2.0.0 needs **sinwan >= 2.6.1** (part ids from the component tree).
+
+### Breaking
+
+- **`useDirection()` returns a `Computed<Direction>`**: read `.value` (it returned the direction at mount, so a mounted component kept the first value).
+- **Modal dialogs lock page scroll and hide the page from screen readers** while open (`DialogRoot` `modal`, default `true`; `modal={false}` keeps the old behaviour).
+- **`DialogKey` is `InjectionKey<DialogApi>`** (`OpenApi & { modal }`) and **`TooltipKey` is `InjectionKey<TooltipApi>`** (`scheduleOpen`, `cancelOpen`, `contentId`).
+- **Peer `sinwan` is `>=2.6.1 <3.0.0`.**
+
+### Added
+
+- **Dismiss layer stack** (`sinwan-ui-core/dismiss`): `useDismissLayer(open)` (`layer.isTop()`), `pushDismissLayer`, `isTopDismissLayer`. Dialog, Popover and Tooltip use it; sinwan-ui's menus, Select and Navigation Menu join it.
+- **`TooltipProviderKey`**, `TooltipRoot` `delayDuration`; `SwitchRoot` `name`/`value`.
+- **Agent docs** (`agents/`, shipped in the package): one `agents/llms.<name>.txt` per source file (`agents/internal/…` for `src/internal`) and a root `agents/llms.txt` with the rules for building components on the primitives. Every `dist/**/*.d.ts` starts with a pointer to its doc.
+- **`check:agents`** script (in CI and the new `prepublishOnly`: typecheck, export map, agent docs, tests, build).
+- **Menu keyboard** (`sinwan-ui-core/menu`, agents/llms.menu.txt): `useMenuFocus` (focus into a menu when it opens — the first item after a keyboard opening, the menu itself after a click — and back to the trigger when it closes; Tab closes), `handleMenuKeyDown` (ArrowDown / ArrowUp wrapping, Home / End, typeahead), `getMenuItems`, `focusMenuItem`, `isKeyboardClick`, `MENU_ITEM_SELECTOR`. sinwan-ui's dropdown menu, context menu and menubar use them.
+- **`usePartId(prefix)`** (`sinwan-ui-core/core`): ids for `aria-controls` / `aria-activedescendant` targets, equal on the server and after hydration.
+- **`MenuSubApi.openedByKeyboard`**; `MenuSubTriggerHandlers.onClick(event?)` takes the click event.
+
+### Fixed
+
+- **A controlled value arrived one poll late**: `useControllableState` polled it every 16 ms (a timer per controlled instance until unmount). It now follows the value with an effect.
+- **`asChild` lost the child's `ref` and `style`**: `Slot` composes refs (both called) and merges styles (objects per property, strings joined, the slot wins).
+- **One Escape closed every open layer** (a popover in a dialog closed both): only the topmost layer handles Escape.
+- **A closing popover reported `onOpenChange(false)` again** on Escape during its exit animation.
+- **Server-rendered ids did not match after hydration**: dialog and tab ids came from page counters that grow per server request; they now come from the component's position in the tree.
+- **Checkbox, Switch and RadioGroup were not part of forms**: with a `name`, a hidden input submits their value, and form reset restores their default.
+- **`ToggleGroupItem` had no pressed state for screen readers**: `aria-pressed` (multiple) or `role="radio"` + `aria-checked` (single).
+- **Tooltips**: `delayDuration` is honoured, the trigger has `aria-describedby` while open, Escape closes, and moving onto the tooltip keeps it open (100 ms close delay; no reopen lock).
+- **Submenus opened with ArrowRight in right-to-left layouts**: ArrowLeft there.
+- **Submenus had no keyboard inside**: `MenuSubContentLayer` is `role="menu"`; a sub opened with a key (or Enter / Space on its trigger) focuses its first item, Arrow keys move between its items, and ArrowLeft (ArrowRight in right to left) or Escape closes it and refocuses its trigger without closing the parent menu.
+- **`asChild` triggers lost their ARIA**: `CollapsibleTrigger`, `PopoverTrigger` and `DialogTrigger` with `asChild` now set `aria-expanded` (the child keeps its own `data-slot`); `DialogTrigger` and `PopoverTrigger` also set `aria-haspopup="dialog"`.
+
 ## [1.6.0]
 
 ### Added

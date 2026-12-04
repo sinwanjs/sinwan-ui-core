@@ -3,6 +3,8 @@ import { For, Show } from "sinwan/control-flow";
 import { computed, signal, type Computed, type Signal } from "sinwan/reactivity";
 import { Slot } from "./slot";
 import { isControlledProp } from "./internal/controlled";
+import { useFormReset } from "./internal/form";
+import { treeId } from "./internal/ids";
 import { Presence } from "./core";
 import { DirectionKey, type DirectionApi } from "./direction";
 
@@ -17,14 +19,6 @@ export type AriaProps = { [key: `aria-${string}`]: string | boolean | undefined 
 /** The `aria-*` props, raw so getters and signals (a reactive `aria-label`) stay live. */
 function ariaOf(props: object): Record<string, unknown> {
   return Object.fromEntries(Object.entries(getRawProps(props)).filter(([key]) => key.startsWith("aria-")));
-}
-
-let idCount = 0;
-
-/** A document-unique id for linking parts with `aria-controls` / `aria-labelledby`. */
-function nextId(prefix: string): string {
-  idCount += 1;
-  return `sinwan-ui-${prefix}-${idCount}`;
 }
 
 /** A value as an id fragment: values may hold spaces or other characters ids cannot. */
@@ -130,7 +124,7 @@ export const TabsRoot = cc<{
     set(v);
     props.onValueChange?.(v);
   };
-  const baseId = nextId("tabs");
+  const baseId = treeId("tabs");
   provide(TabsKey, {
     value,
     setValue,
@@ -408,6 +402,14 @@ export const CheckboxRoot = cc<{
   const setMixed = (next: boolean) => {
     if (!("indeterminate" in props)) mixedLocal.value = next;
   };
+  // With a `name`, a hidden input takes part in the form (submitted only when checked).
+  let input: HTMLInputElement | null = null;
+  useFormReset(() => input, () => {
+    const initial = props.defaultChecked ?? false;
+    if (checked.value === initial) return;
+    setChecked(initial);
+    props.onCheckedChange?.(initial);
+  });
   return (
     <button
       type="button"
@@ -431,6 +433,17 @@ export const CheckboxRoot = cc<{
       }}
     >
       {props.children}
+      {props.name ? (
+        <input
+          type="hidden"
+          name={props.name}
+          value={props.value ?? "on"}
+          disabled={Boolean(props.disabled) || mixed.value || !checked.value}
+          ref={(el: HTMLInputElement | null) => {
+            input = el;
+          }}
+        />
+      ) : null}
     </button>
   );
 });
@@ -443,6 +456,9 @@ export const SwitchRoot = cc<
     disabled?: boolean;
     class?: string;
     id?: string;
+    /** With a name, a hidden input submits `value` (default `"on"`) when on. */
+    name?: string;
+    value?: string;
     children?: SinwanNode;
     "data-size"?: string;
   } & AriaProps
@@ -453,6 +469,13 @@ export const SwitchRoot = cc<
   const set = (next: boolean) => {
     if (!("checked" in props)) checkedLocal.value = next;
   };
+  let input: HTMLInputElement | null = null;
+  useFormReset(() => input, () => {
+    const initial = props.defaultChecked ?? false;
+    if (checked.value === initial) return;
+    set(initial);
+    props.onCheckedChange?.(initial);
+  });
   return (
     <button
       {...ariaOf(props)}
@@ -473,6 +496,17 @@ export const SwitchRoot = cc<
       }}
     >
       {props.children}
+      {props.name ? (
+        <input
+          type="hidden"
+          name={props.name}
+          value={props.value ?? "on"}
+          disabled={Boolean(props.disabled) || !checked.value}
+          ref={(el: HTMLInputElement | null) => {
+            input = el;
+          }}
+        />
+      ) : null}
     </button>
   );
 });
@@ -519,9 +553,26 @@ export const RadioGroupRoot = cc<
     tabStop: roving.tabStop,
     move: roving.move,
   });
+  // With a `name`, a hidden input submits the selected value (nothing when none).
+  let input: HTMLInputElement | null = null;
+  useFormReset(() => input, () => {
+    const initial = props.defaultValue ?? "";
+    if (value.value !== initial) setValue(initial);
+  });
   return (
     <div {...ariaOf(props)} role="radiogroup" data-slot="radio-group" class={props.class}>
       {props.children}
+      {props.name ? (
+        <input
+          type="hidden"
+          name={props.name}
+          value={value.value}
+          disabled={value.value === ""}
+          ref={(el: HTMLInputElement | null) => {
+            input = el;
+          }}
+        />
+      ) : null}
     </div>
   );
 });
@@ -687,9 +738,15 @@ export const ToggleGroupItem = cc<{
   "data-spacing": dataSpacing,
 }) => {
   const api = inject(ToggleGroupKey)!;
+  const on = () => api.value.value.includes(value);
+  // Single: one choice among several (radio semantics); multiple: independent toggles.
+  const single = api.type === "single";
   return (
     <button
       type="button"
+      role={single ? "radio" : undefined}
+      aria-checked={single ? on() : undefined}
+      aria-pressed={single ? undefined : on()}
       data-slot="toggle-group-item"
       data-variant={dataVariant}
       data-size={dataSize}

@@ -1,0 +1,39 @@
+# sinwan-ui-core — types
+
+> Source: src/types.ts · Import: sinwan-ui-core/types (also sinwan-ui-core) · Types: dist/types.d.ts
+
+## Purpose
+
+Prop aliases for styled components built on the primitives, and two child helpers.
+
+## API
+
+- Intrinsic prop aliases: `DivProps`, `ButtonHTMLProps`, `InputHTMLProps`, `TextareaHTMLProps`, `LabelHTMLProps`, `AnchorHTMLProps`, `SpanProps`, `HeadingProps`, `ParagraphProps`, `SVGProps` (`JSX.IntrinsicElements[tag]`).
+- `isSinwanElement(node): node is SinwanElement` — an element object (`tag` and `props`).
+- `flattenChildren(children): SinwanNode[]` — children unwrapped (getters resolved) and flattened, without `null`, `undefined` and booleans.
+
+## How it works
+
+Type aliases only, plus two small functions.
+
+## Examples
+
+```tsx
+// any environment, compiled by sinwan-compiler
+import { flattenChildren, isSinwanElement, type ButtonHTMLProps } from "sinwan-ui-core/types";
+import { cc } from "sinwan/component";
+
+const Badge = cc((props: { label: string }) => <b>{props.label}</b>);
+const props: ButtonHTMLProps = { type: "button", disabled: true };
+const children = flattenChildren(["a", null, [<Badge label="x" />, false], () => "c"]);
+console.log(props.type, children.length, children.filter((child) => isSinwanElement(child)).length); // button 3 1
+```
+
+## Pitfalls
+
+- `flattenChildren` resolves getters once: call it where you render, not at setup, if the children change.
+- **Standalone native markup may not be an element**: sinwan-compiler turns static native JSX in a variable or an array (`[<b>x</b>]`) into a template result, for which `isSinwanElement` is `false`. Component elements (`<Badge />`) and JSX passed as a component's children (what `Slot` receives) stay elements.
+
+## Related
+
+- llms.slot.txt — uses both helpers

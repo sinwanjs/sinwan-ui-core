@@ -1,0 +1,51 @@
+# sinwan-ui-core — slot
+
+> Source: src/slot.ts · Import: sinwan-ui-core/slot (also sinwan-ui-core, sinwan-ui-core/controls) · Types: dist/slot.d.ts
+
+## Purpose
+
+The `asChild` pattern: a part renders its one child element instead of its own (`<DialogTrigger asChild><a href="…">Open</a></DialogTrigger>`) and merges its props onto it.
+
+## API
+
+- `Slot(props: { children?, ...props }): SinwanNode` — the child element with the slot's props merged in: `class` joined (child first, reactive classes stay live), event handlers (`on…`) both called (child's first), `ref`s both set (callbacks called, `{ current }` objects assigned; child first), `style` merged (objects per property, strings joined, mixed as CSS text with `px` for plain numbers; the slot wins; reactive styles stay live), every other prop **replaced** by the slot's. Throws `Slot expects exactly one Sinwan element child` for zero, several, or a non-element child.
+
+## How it works
+
+It flattens the children, takes the single element and returns a new element with the merged props and the child's own children.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { Slot } from "sinwan-ui-core/slot";
+import { mount } from "sinwan/renderer";
+
+const calls: string[] = [];
+let childEl: Element | null = null;
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(
+  () => (
+    <Slot class="trigger" onclick={() => calls.push("slot")} data-state="closed" style={{ color: "red" }}>
+      <a href="/help" class="link" style={{ fontWeight: 600 }} ref={(el: Element | null) => (childEl = el)} onclick={() => calls.push("child")}>Help</a>
+    </Slot>
+  ),
+  root,
+);
+const link = root.querySelector("a")!;
+link.addEventListener("click", (event) => event.preventDefault());
+link.click();
+console.log(link.className, link.dataset.state, calls, childEl === link, link.getAttribute("style")); // link trigger closed [ "child", "slot" ] true font-weight: 600; color: red;
+```
+
+## Pitfalls
+
+- Other props are replaced by the slot's (an `id` or `aria-*` on the child loses to the slot's).
+- Before 2.0.0: the slot's `ref` and `style` replaced the child's (an `asChild` child's own `ref` was never called).
+- The child must be one element: wrap text or fragments.
+
+## Related
+
+- llms.overlay.txt — `asChild` on triggers and close buttons
+- llms.types.txt — `flattenChildren`, `isSinwanElement`

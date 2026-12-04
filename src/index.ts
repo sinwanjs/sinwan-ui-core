@@ -3,6 +3,7 @@ export * from "./core";
 export * from "./direction";
 export * from "./dismiss";
 export * from "./floating";
+export * from "./menu";
 export * from "./menu-sub";
 export * from "./overlay";
 export * from "./slot";

@@ -1,0 +1,73 @@
+# sinwan-ui-core — core
+
+> Source: src/core.tsx · Import: sinwan-ui-core/core (also sinwan-ui-core) · Types: dist/core.d.ts
+
+## Purpose
+
+The building blocks the other primitives share: `Presence` keeps content mounted while a CSS exit animation plays, `UiPortal` renders into `document.body` (or a container), `useControllableState` is the controlled/uncontrolled value pattern, and `getFocusableElements`/`trapFocus` keep Tab inside a layer. It also re-exports the positioning helpers of llms.floating.txt.
+
+## API
+
+- `Presence(props: PresenceProps)` — `{ present?: boolean; exitMs?: number = 200; children? }`. Mounts children when `present` turns true; when it turns false they stay `exitMs` milliseconds (for a `data-state="closed"` CSS animation), then unmount. `exitMs <= 0` unmounts at once.
+- `UiPortal(props: UiPortalProps)` — `{ children?; container?: HTMLElement | null | (() => HTMLElement | null) }` (default `document.body`), on `Portal` from `sinwan/control-flow`.
+- `useControllableState<T>({ value?, defaultValue, onChange? }): [Signal<T>, setState]` — controlled when the options object has a `value` key (a value or a getter `() => T`): `setState` only calls `onChange`, and the signal follows `value`. Otherwise the signal holds the state. `setState` takes a value or an updater. Call in a component body. A present but `undefined` `value` warns SW202 in development (llms.controlled.txt in internal/).
+- `usePartId(prefix: string): string` — an id for a part's element (`sinwan-ui-<prefix>-<n>`), equal on the server and after hydration (llms.ids.txt in internal/); use it for `aria-controls` / `aria-activedescendant` targets. Call in a component body, once per prefix in that component.
+- `getFocusableElements(root): HTMLElement[]` — links, enabled buttons/inputs/selects/textareas, and `[tabindex]` other than `-1`.
+- `trapFocus(event: KeyboardEvent, root)` — on Tab/Shift+Tab at the last/first focusable, wraps to the other end.
+- Re-exports (llms.floating.txt): `basePlacement`, `computePosition`, `createPointReference`, `createRectReference`, `createSizeFloating`, `estimatePosition`, `readDocumentRtl`, `toFloatingPlacement`, `useAnchorPosition`, `usePointPosition`, types `Align`, `FloatingPosition`, `FloatingStyle`, `Placement`, `RectLike`, `UseAnchorPositionOptions`, `UsePointPositionOptions`; and `signal`, `Show`, `SinwanPortal` (Sinwan's `Portal`).
+
+Types: `PresenceProps`, `UiPortalProps`.
+
+## How it works
+
+`Presence` keeps a `mounted` signal that follows `present` with a timer on the way out, and renders `<Show when={mounted}>`. `useControllableState` copies the controlled value into its signal with an effect over the `value` getter, so it follows in the same flush (no timer; the effect is disposed with the component).
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { Presence, useControllableState } from "sinwan-ui-core/core";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const open = signal(true);
+export function Fade() {
+  return (
+    <Presence present={open.value} exitMs={50}>
+      <p data-state={open.value ? "open" : "closed"}>hello</p>
+    </Presence>
+  );
+}
+
+// Uncontrolled unless the caller passes `value`.
+export function Counter(props: { value?: number; onChange?: (n: number) => void }) {
+  const [count, setCount] = useControllableState({ ...("value" in props ? { value: () => props.value ?? 0 } : {}), defaultValue: 0, onChange: props.onChange });
+  return <button onclick={() => setCount((n) => n + 1)}>{count.value}</button>;
+}
+
+const root = document.createElement("div");
+document.body.appendChild(root); // click handlers are delegated from the document
+const app = mount(() => <main><Fade /><Counter /></main>, root);
+open.value = false;
+await nextTick();
+console.log(root.querySelector("p")?.dataset.state); // closed
+await new Promise((resolve) => setTimeout(resolve, 80));
+root.querySelector("button")!.click();
+await nextTick();
+console.log(root.textContent); // 1
+app.unmount();
+```
+
+## Pitfalls
+
+- **Pass `value` only when controlling**: a present `value` key makes it controlled even when `undefined` (SW202). Spread it conditionally, as in the example.
+- `trapFocus` only reacts to Tab inside the root; it does not make the rest of the page inert (llms.overlay.txt).
+- `Presence` decides on `present` only: the exit animation must fit in `exitMs`.
+- A controlled `value` that becomes `undefined` keeps the last value (SW202 reports it).
+- Before 2.0.0: the controlled value was polled every 16 ms (one flush late, and a timer per controlled instance until unmount).
+
+## Related
+
+- llms.overlay.txt — dialogs, popovers and tooltips built on these
+- llms.floating.txt — the positioning helpers re-exported here
+- internal/llms.controlled.txt — `isControlledProp` and SW202

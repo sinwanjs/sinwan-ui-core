@@ -1,0 +1,66 @@
+# sinwan-ui-core — menu-sub
+
+> Source: src/menu-sub.tsx · Import: sinwan-ui-core/menu-sub (also sinwan-ui-core) · Types: dist/menu-sub.d.ts
+
+## Purpose
+
+The shared behaviour of nested menus (dropdown, context menu, menubar submenus): the submenu's open state, its trigger handlers (hover, click, arrow key, close delay), closing with its parent, and the positioned content layer with its keyboard (focus moves in when opened with a key; ArrowLeft / Escape go back to the trigger).
+
+## API
+
+- `createMenuSubApi(options: MenuSubOptions): MenuSubApi` — call in a component body. Options: `controlled`, `defaultOpen?`, `readOpen()` (the controlled value), `onOpenChange?`, `parentOpen?()` (the sub closes when it turns false). `MenuSubApi`: `open`, `setOpen`, `triggerEl` (set it from the trigger's `ref`), `cancelClose()`, `requestClose(delayMs = 100)`, `openedByKeyboard` (set by the trigger handlers: the sub's first item takes focus when it opens).
+- `createMenuSubTriggerHandlers(api): MenuSubTriggerHandlers` — `onMouseEnter` and `onClick(event?)` open (never toggle closed; pass the click event so Enter / Space, a click with `detail` 0, focuses the first item), `onMouseLeave` starts the close delay, `onKeyDown` opens on the arrow toward the sub and focuses its first item: ArrowRight, or ArrowLeft in right to left (the nearest `dir` attribute of the trigger, else the document's direction).
+- `isInsideMenuSubContent(target)` — inside a `[data-slot$='-sub-content']` layer.
+- `MenuSubContentLayer({ api, slot, class?, children? })` — the portaled, positioned content (`useAnchorPosition`, right/start, gap 4) with `role="menu"`, `tabIndex={-1}`, `data-slot={slot}`, `data-state`, `data-side`; hovering it cancels the close delay. Its keyboard: the arrow back toward the trigger (ArrowLeft, ArrowRight in right to left) or Escape closes the sub and refocuses its trigger (the keydown stops there, so the parent menu stays open); ArrowDown / ArrowUp / Home / End / letters / Tab as in llms.menu.txt.
+- Types: `MenuSubApi`, `MenuSubOptions`, `MenuSubTriggerHandlers`, `MenuSubContentLayerProps`.
+
+## How it works
+
+Like `createOpenState` (llms.overlay.txt) with a hover close timer; an effect closes the sub when `parentOpen()` turns false. The content layer calls `useMenuFocus` (llms.menu.txt) with `restoreFromBody: false`, so a hover close never moves focus.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { MenuSubContentLayer, createMenuSubApi, createMenuSubTriggerHandlers } from "sinwan-ui-core/menu-sub";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const menuOpen = signal(true);
+export function ShareMenu() {
+  const api = createMenuSubApi({ controlled: false, readOpen: () => false, parentOpen: () => menuOpen.value });
+  const handlers = createMenuSubTriggerHandlers(api);
+  return (
+    <div>
+      <button ref={(el: HTMLElement | null) => (api.triggerEl.value = el)} onclick={handlers.onClick} onkeydown={handlers.onKeyDown}>Share</button>
+      <MenuSubContentLayer api={api} slot="dropdown-menu-sub-content">
+        <button>Email</button>
+      </MenuSubContentLayer>
+    </div>
+  );
+}
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(ShareMenu, root);
+root.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+await nextTick();
+console.log(document.querySelector("[data-slot=dropdown-menu-sub-content]")?.getAttribute("data-state")); // open
+await Promise.resolve();
+console.log(document.activeElement?.textContent); // Email
+menuOpen.value = false; // the parent menu closes: the sub closes too
+await nextTick();
+console.log(document.querySelector("[data-slot=dropdown-menu-sub-content]")?.getAttribute("data-state")); // closed
+```
+
+## Pitfalls
+
+- Put `dir="rtl"` on an ancestor (or `<html>`) for right-to-left keys; `DirectionProvider` does.
+- Before 2.0.0: ArrowRight opened a sub also in right-to-left layouts, and ArrowLeft did nothing there.
+- Before 2.0.0: the content had no `role="menu"`, a key-opened sub left focus on its trigger, and ArrowLeft / Escape inside it did nothing.
+- Call `createMenuSubApi` during setup (it registers an unmount cleanup).
+
+## Related
+
+- llms.menu.txt — the item keyboard and focus helpers the layer uses
+- llms.floating.txt — the positioning
+- llms.dismiss.txt — sub content is exempt from outside-press dismissal

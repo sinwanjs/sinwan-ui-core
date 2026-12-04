@@ -1,0 +1,122 @@
+# sinwan-ui-core — overlay
+
+> Source: src/overlay.tsx · Import: sinwan-ui-core/overlay (also sinwan-ui-core) · Types: dist/overlay.d.ts
+
+## Purpose
+
+Headless Dialog, Collapsible, Popover and Tooltip: open state (controlled or not), triggers, portaled content with `data-state="open"|"closed"` for CSS animations, Escape and outside-press dismissal, focus moved into a dialog and returned on close, accessible names. sinwan-ui's styled components wrap these with classes.
+
+## API
+
+All parts read their root from context (`inject`), so they must be inside their root. Every root takes `open`/`defaultOpen`/`onOpenChange` (controlled when `open` is passed; SW202 when it is `undefined`).
+
+**Dialog**
+- `DialogRoot({ open?, defaultOpen?, onOpenChange?, modal? = true })` — provides `DialogKey` (`DialogApi` = `OpenApi & { modal }`) and `DialogLabelsKey` (`DialogLabels`: the title/description ids, from the component's tree position, so equal in server HTML and after hydration). While a **modal** dialog is open, the page does not scroll (the scrollbar width is kept as padding) and the rest of the page is `aria-hidden` (live regions and overlays stay visible); nested dialogs stack. `modal` is read at setup.
+- `DialogTrigger({ class?, asChild? })` — a button (or, with `asChild`, its only child through `Slot`) that opens it; `aria-haspopup="dialog"` and `aria-expanded` either way.
+- `DialogOverlay({ class? })` — the backdrop, portaled; a click closes.
+- `DialogContent({ class?, role?: "dialog" | "alertdialog", onEscapeKeyDown?, data-*/aria-* })` — portaled, `aria-modal="true"`, named by `DialogTitle`/`DialogDescription` (`aria-labelledby`/`aria-describedby`). On open it focuses itself and remembers the focused element; Tab and Shift+Tab stay inside; Escape closes the topmost open layer only (unless `onEscapeKeyDown` calls `preventDefault()`); on close, focus returns to what opened it when focus was inside or lost.
+- `DialogClose({ class?, asChild? })`, `DialogTitle` (an `h2`), `DialogDescription` (a `p`).
+
+**Collapsible** — `CollapsibleRoot({ class? })` (provides `CollapsibleKey`), `CollapsibleTrigger` (`aria-expanded`, also with `asChild`), `CollapsibleContent` (sets `--radix-collapsible-content-height` for height animations).
+
+**Popover** — `PopoverRoot({ placement?, align? })` (provides `PopoverKey`), `PopoverTrigger` (toggles; `aria-haspopup="dialog"` and `aria-expanded`, also with `asChild`), `PopoverContent({ side?, align?, sideOffset? = 8, onmouseenter?, onmouseleave? })` — portaled, positioned with `useAnchorPosition` (`data-side` = the side after flipping), closes on Escape (when it is the topmost open layer) and on a pointerdown outside it and its trigger (llms.dismiss.txt).
+
+**Tooltip** — `TooltipProvider({ delayDuration? = 0 })` (provides `TooltipProviderKey`), `TooltipRoot({ delayDuration? })` (overrides the provider; provides `TooltipKey`: `TooltipApi` = `OpenApi & { scheduleOpen, cancelOpen, contentId }`), `TooltipTrigger` (pointer enter opens after the delay, focus at once; `aria-describedby` points at the content while open; leaving starts a 100 ms close, blur closes), `TooltipContent({ side? = "top", sideOffset? = 8 })` (`role="tooltip"`, its `id`; hovering it keeps it open, leaving it closes after 100 ms; Escape closes it when it is the topmost layer).
+
+Types and keys: `OpenApi` (`open`, `setOpen`, `triggerEl`, `requestClose(delayMs?)`, `cancelClose`, `isHoverOpenBlocked`, `setPointerOverTrigger`), `DialogApi`, `DialogRootProps`, `DialogLabels`, `TooltipApi`, `DialogKey`, `DialogLabelsKey`, `CollapsibleKey`, `PopoverKey`, `TooltipKey`, `TooltipProviderKey`.
+
+## How it works
+
+`createOpenState` holds the open signal (or follows the controlled prop), calls `onOpenChange`, and after a close ignores reopening for 280 ms (so the click that closed a layer does not reopen it through its trigger; tooltips have no such lock). Content parts render inside `Presence` (200 ms exit) and `UiPortal`, and register on the dismiss layer stack while open (`useDismissLayer`, llms.dismiss.txt): their `keydown` listeners on `document` act only when they are the topmost layer. A modal `DialogContent` calls `enterModal` (internal/llms.modal.txt) while open.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { DialogClose, DialogContent, DialogDescription, DialogRoot, DialogTitle, DialogTrigger } from "sinwan-ui-core/overlay";
+import { mount } from "sinwan/renderer";
+import { nextTick } from "sinwan/reactivity";
+
+const changes: boolean[] = [];
+export function Confirm() {
+  return (
+    <DialogRoot onOpenChange={(open: boolean) => changes.push(open)}>
+      <DialogTrigger>Delete</DialogTrigger>
+      <DialogContent role="alertdialog">
+        <DialogTitle>Delete the invoice?</DialogTitle>
+        <DialogDescription>This cannot be undone.</DialogDescription>
+        <DialogClose>Cancel</DialogClose>
+      </DialogContent>
+    </DialogRoot>
+  );
+}
+
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(Confirm, root);
+const trigger = root.querySelector("button")!;
+trigger.focus();
+trigger.click();
+await nextTick();
+const dialog = document.querySelector("[role=alertdialog]")!;
+const title = document.getElementById(dialog.getAttribute("aria-labelledby")!);
+console.log(title?.textContent, document.activeElement === dialog); // Delete the invoice? true
+document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+await new Promise((resolve) => setTimeout(resolve, 250)); // the 200 ms exit
+console.log(changes, document.querySelector("[role=alertdialog]"), document.activeElement === trigger); // [ true, false ] null true
+```
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler: modal lock, stacked Escape, tooltip
+import { DialogContent, DialogRoot, DialogTitle, TooltipContent, TooltipProvider, TooltipRoot, TooltipTrigger } from "sinwan-ui-core/overlay";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const open = signal(true);
+export function Settings() {
+  return (
+    <TooltipProvider delayDuration={0}>
+      <DialogRoot open={open.value} onOpenChange={(v: boolean) => (open.value = v)}>
+        <DialogContent>
+          <DialogTitle>Settings</DialogTitle>
+          <TooltipRoot>
+            <TooltipTrigger>?</TooltipTrigger>
+            <TooltipContent>Saved on change</TooltipContent>
+          </TooltipRoot>
+        </DialogContent>
+      </DialogRoot>
+    </TooltipProvider>
+  );
+}
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(Settings, root);
+await nextTick();
+console.log(document.body.style.overflow, root.getAttribute("aria-hidden")); // hidden true
+const help = document.querySelector<HTMLElement>("[data-slot=tooltip-trigger]")!;
+help.dispatchEvent(new MouseEvent("mouseenter"));
+await nextTick();
+console.log(help.getAttribute("aria-describedby") === document.querySelector("[role=tooltip]")!.id); // true
+document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); // the tooltip is on top: only it closes
+await nextTick();
+console.log(open.value, help.getAttribute("aria-describedby")); // true null
+document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+await nextTick();
+console.log(open.value, document.body.style.overflow); // false
+```
+
+## Pitfalls
+
+- Controlled roots: pass `open={state.value}` with `onOpenChange={(v) => (state.value = v)}`; without the handler the layer cannot close itself.
+- Parts outside their root (a `DialogContent` with no `DialogRoot`) fail on `inject(...)!`.
+- A non-modal dialog (`modal={false}`) leaves page scroll and screen readers alone; it still traps Tab while open.
+- Your own layers join the Escape order with `useDismissLayer` (llms.dismiss.txt); sinwan-ui's menus and Select do.
+- `TooltipProvider`'s `delayDuration` defaults to 0 (open at once); pass e.g. `700` for Radix's default.
+- Before 2.0.0: one Escape closed every open layer; a modal dialog did not lock scroll or hide the page; dialog ids came from a page counter (server and hydration ids differed); tooltips ignored `delayDuration`, were not linked to their trigger, did not close on Escape and closed when hovered; a closing popover reported `onOpenChange(false)` again on Escape; an `asChild` Collapsible / Popover / Dialog trigger had no `aria-expanded` (and Dialog / Popover triggers no `aria-haspopup`).
+
+## Related
+
+- llms.core.txt — `Presence`, `UiPortal`, `trapFocus`
+- llms.floating.txt — `useAnchorPosition` for Popover and Tooltip
+- llms.dismiss.txt — which outside presses close a popover
+- llms.slot.txt — `asChild`

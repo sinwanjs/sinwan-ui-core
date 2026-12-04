@@ -1,0 +1,45 @@
+# sinwan-ui-core
+
+> Headless behaviour for Sinwan UI components (the layer under the sinwan-ui registry): Dialog, Popover, Tooltip, Collapsible, Tabs, RadioGroup, Accordion, Checkbox, Switch, Toggle(Group), nested menus, floating positioning, outside-press dismissal, `asChild` slots, theme (light/dark, palettes) and direction. State, ARIA, focus and positioning; no styles. Read "Rules" before building components on it.
+
+These files describe the `sinwan-ui-core` package for coding agents. Each file under `agents/` documents one source file (`agents/llms.<name>.txt` ↔ `src/<name>.ts(x)`, `agents/internal/…` ↔ `src/internal/…`), and every `dist/**/*.d.ts` names its doc in its first line. Sinwan itself is documented in `node_modules/sinwan/agents/llms.txt`.
+
+## Rules
+
+- **Import from the subpath you need** (`sinwan-ui-core/overlay`, `/controls`, `/floating`, …); the root barrel has everything. [index](llms.index.txt)
+- **Parts live inside their root**: `DialogContent` in `DialogRoot`, `TabsTrigger` in `TabsRoot`… (they `inject` the root's API). [overlay](llms.overlay.txt), [controls](llms.controls.txt)
+- **Controlled or not**: pass `value`/`open`/`checked` with its `on…Change` to control; omit it for an internal state (`default…`). A present `undefined` freezes the control (SW202): start with `""`/`null`. [internal/controlled](internal/llms.controlled.txt)
+- **Style with `data-state` / `data-side`** (`open`/`closed`, `checked`, `active`, `on`/`off`): content stays mounted 200 ms after closing for exit animations (`Presence`). [core](llms.core.txt)
+- **Layers are portaled to `<body>` and positioned `fixed`** with Floating UI; bind the layer's `ref` to `content` when using `useAnchorPosition` yourself. [floating](llms.floating.txt)
+- **One Escape closes the topmost layer only**: your own layers join the order with `useDismissLayer(() => open.value)` and check `layer.isTop()`; they need a `data-slot` ending in `-content`/`-sub-content`/`-overlay` (see the list) to count as "inside" for outside-press dismissal. [dismiss](llms.dismiss.txt)
+- **Modal dialogs** (the default) lock page scroll and hide the rest of the page from screen readers while open; `modal={false}` for a non-blocking one. [overlay](llms.overlay.txt)
+- **Forms**: give Checkbox, Switch and RadioGroup a `name` to submit them with their `<form>` (hidden inputs, reset supported). [controls](llms.controls.txt)
+- **Menus**: `useMenuFocus` moves focus into a menu when it opens and back to its trigger when it closes; `handleMenuKeyDown` gives Arrow / Home / End / typeahead / Tab. [menu](llms.menu.txt)
+- **Reading state**: `useDirection()` returns a computed (`dir.value`); controlled values follow at once. [direction](llms.direction.txt)
+- **`asChild`** merges a part onto its one child (`class`, handlers, `ref`s and `style` merged; other props replaced by the part's). [slot](llms.slot.txt)
+- **App providers**: `ThemeProvider` (mode and palette on `<html>`, stored) and `DirectionProvider` (RTL keys). [theme](llms.theme.txt), [direction](llms.direction.txt)
+- **Server rendering** needs sinwan 2.6.1+: part ids come from the component tree, so they match after hydration.
+- **Changes in sinwan-ui-core 2.0.0**: each Pitfalls section ends with what behaved differently before ("Before 2.0.0").
+
+## Primitives
+
+- [index](llms.index.txt): every subpath and its doc
+- [core](llms.core.txt): `Presence`, `UiPortal`, `useControllableState`, `trapFocus`
+- [overlay](llms.overlay.txt): Dialog, Collapsible, Popover, Tooltip
+- [controls](llms.controls.txt): Tabs, RadioGroup, Accordion, Checkbox, Switch, Toggle, ToggleGroup
+- [menu](llms.menu.txt): menu keyboard and focus (`useMenuFocus`, `handleMenuKeyDown`)
+- [menu-sub](llms.menu-sub.txt): nested menus
+- [floating](llms.floating.txt): `useAnchorPosition`, `usePointPosition`, `computePosition`
+- [dismiss](llms.dismiss.txt): `isDismissExemptPointerTarget`
+- [slot](llms.slot.txt): `Slot`
+- [types](llms.types.txt): prop aliases, `flattenChildren`, `isSinwanElement`
+- [theme](llms.theme.txt): `ThemeProvider`, `useTheme`, `ThemeToggle`, palettes
+- [direction](llms.direction.txt): `DirectionProvider`, `useDirection`
+
+## Internal
+
+- [internal/controlled](internal/llms.controlled.txt): `isControlledProp`, SW202
+- [internal/ids](internal/llms.ids.txt): `treeId` — ids equal on server and client
+- [internal/modal](internal/llms.modal.txt): `enterModal` — scroll lock and hidden page
+- [internal/form](internal/llms.form.txt): `useFormReset`
+- [sinwan-preload](llms.sinwan-preload.txt): the repository's test compile preload (not published)

@@ -1,0 +1,59 @@
+# sinwan-ui-core — theme
+
+> Source: src/theme.tsx · Import: sinwan-ui-core/theme (also sinwan-ui-core) · Types: dist/theme.d.ts
+
+## Purpose
+
+Light/dark mode and color palettes for the sinwan-ui stylesheet: `ThemeProvider` writes the mode on `<html>` (class `light`/`dark` or `data-theme`) and the palette as `html[data-palette]`, remembers both in `localStorage`, follows the system setting, and turns transitions off while switching.
+
+## API
+
+- `ThemeProvider(props: ThemeProviderProps)` — `defaultTheme? = "system"`, `forcedTheme?`, `storageKey? = "sinwan-ui-theme"`, `enableSystem? = true`, `attribute? = "class" | "data-theme"`, `disableTransitionOnChange? = true`, `defaultPalette? = "carzow"`, `forcedPalette?`, `paletteStorageKey? = "sinwan-ui-palette"`, `palettes?` (the allowed palettes; omit to discover them from the stylesheets).
+- `useTheme(): ThemeApi` — throws `useTheme() must be used within a ThemeProvider` outside one. `ThemeApi`: `theme` (`Signal<Theme>`), `resolved` (`Signal<"light" | "dark">`), `setTheme(theme)`, `themes`, `palette` (`Signal<Palette>`), `setPalette(name)` (ignored for a name that is not allowed, after one rescan), `palettes` (`Signal<Palette[]>`), `refreshPalettes()` (rescan, for CSS loaded later).
+- `ThemeToggle({ class?, children? })` — an unstyled button switching light/dark (`aria-label="Toggle color theme"`).
+- `discoverPalettes(doc?): Palette[]` — the palettes the page's stylesheets define (`html[data-palette="name"]`, also inside `@media`, `@supports`, `@layer`, `@import`), `carzow` first; `[]` without a DOM or with cross-origin CSS.
+- `BUILT_IN_PALETTES` (`carzow`, `jomlaty`, `cazview`, `voltzig`), `ThemeKey`.
+- Types: `Theme` (`"light" | "dark" | "system"`), `ResolvedTheme`, `BuiltInPalette`, `Palette` (built-in or any string), `ThemeApi`, `ThemeProviderProps`.
+
+## How it works
+
+At setup it reads the stored theme and palette; on mount it writes the class/attribute, `color-scheme` and `data-palette` on `<html>` and listens to `prefers-color-scheme` when the theme is `system`. `setTheme`/`setPalette` store the value and write the DOM inside a transition lock (a temporary `transition: none` style).
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { ThemeProvider, useTheme } from "sinwan-ui-core/theme";
+import { mount } from "sinwan/renderer";
+import { nextTick } from "sinwan/reactivity";
+
+export function Picker() {
+  const theme = useTheme();
+  return (
+    <div>
+      <button onclick={() => theme.setTheme(theme.resolved.value === "dark" ? "light" : "dark")}>{theme.resolved.value}</button>
+      <button onclick={() => theme.setPalette("jomlaty")}>{theme.palette.value}</button>
+    </div>
+  );
+}
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(() => <ThemeProvider defaultTheme="light" palettes={["carzow", "jomlaty"]}><Picker /></ThemeProvider>, root);
+const [mode, palette] = [...root.querySelectorAll("button")];
+mode!.click();
+palette!.click();
+await nextTick();
+const html = document.documentElement;
+console.log(html.className, html.dataset.palette, localStorage.getItem("sinwan-ui-theme"), root.textContent); // dark jomlaty dark darkjomlaty
+```
+
+## Pitfalls
+
+- **First paint**: the class is written on mount, so a server-rendered page (or a slow bundle) shows the default colors first. Put a small inline script in `<head>` that applies the stored class and `data-palette` before the app loads.
+- On the server there is no `localStorage` or `matchMedia`: `system` renders as `light`, and the stored choice applies after hydration.
+- Custom palettes must be same-origin CSS to be discovered (or pass `palettes`).
+- One provider per page: it writes on `<html>`.
+
+## Related
+
+- llms.direction.txt — the other app-wide provider

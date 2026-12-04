@@ -1,0 +1,79 @@
+# sinwan-ui-core — dismiss
+
+> Source: src/dismiss.ts · Import: sinwan-ui-core/dismiss (also sinwan-ui-core) · Types: dist/dismiss.d.ts
+
+## Purpose
+
+Dismissal across stacked, portaled layers: one Escape closes only the topmost open layer (a popover inside a dialog closes alone), and a press in a portaled child layer (a Select list, a submenu, a dialog opened from a popover) is not "outside".
+
+## API
+
+- `useDismissLayer(open: () => boolean): DismissLayer` — call in a component body: registers the layer on the stack while `open()` is true (removed when it turns false or the component unmounts). `DismissLayer.isTop()` is `true` for the most recently opened layer still open: check it in the layer's Escape handler. Dialog, Popover and Tooltip use it; so do sinwan-ui's menus and Select.
+- `pushDismissLayer(token: object): () => void`, `isTopDismissLayer(token): boolean` — the same stack for code outside components.
+- `isDismissExemptPointerTarget(target: EventTarget | null): boolean` — `true` when the target (or a text node's parent) is inside a layer: `[data-slot]` ending in `-menu-content` or `-sub-content`, `menubar-content`, `select-content`, `popover-content`, `dialog-content`, `alert-dialog-content`, `sheet-content`, `drawer-content`, any `*-overlay`, or a native `select`/`option`/`optgroup`.
+
+## How it works
+
+The stack is a module-level list of tokens (the newest last). Layers listen to `keydown` on `document`; each returns early unless `layer.isTop()`, so only the newest layer acts (layers removed when they close, so the next Escape reaches the one below). `isDismissExemptPointerTarget` is `closest()` with one selector list: a layer's document `pointerdown` handler returns early for exempt targets (and for its own trigger) and closes otherwise.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler: a custom layer that joins the stack
+import { useDismissLayer } from "sinwan-ui-core/dismiss";
+import { DialogContent, DialogRoot, DialogTitle } from "sinwan-ui-core/overlay";
+import { onMounted, onUnmounted } from "sinwan/component";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const panel = signal(true);
+const dialog = signal(true);
+export function Panel() {
+  const layer = useDismissLayer(() => panel.value);
+  onMounted(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && panel.value && layer.isTop()) panel.value = false;
+    };
+    document.addEventListener("keydown", onKey);
+    onUnmounted(() => document.removeEventListener("keydown", onKey));
+  });
+  return <div data-slot="panel-content">panel</div>;
+}
+mount(
+  () => (
+    <DialogRoot open={dialog.value} onOpenChange={(v: boolean) => (dialog.value = v)}>
+      <DialogContent>
+        <DialogTitle>Settings</DialogTitle>
+        <Panel />
+      </DialogContent>
+    </DialogRoot>
+  ),
+  document.body,
+);
+await nextTick();
+document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+await nextTick();
+console.log(panel.value, dialog.value); // false true
+document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+await nextTick();
+console.log(dialog.value); // false
+```
+
+```ts
+// browser (happy-dom)
+import { isDismissExemptPointerTarget } from "sinwan-ui-core/dismiss";
+
+document.body.innerHTML = `<div data-slot="select-content"><span id="opt">Paris</span></div><div data-slot="card-content"><b id="card">x</b></div>`;
+console.log(isDismissExemptPointerTarget(document.getElementById("opt")), isDismissExemptPointerTarget(document.getElementById("card"))); // true false
+```
+
+## Pitfalls
+
+- A press inside **any** popover or dialog content (also another unrelated one) does not close an open popover; layout slots such as `card-content` do close it.
+- Your own layer components need one of these `data-slot` values to be treated as inside, and `useDismissLayer` to take part in Escape ordering.
+- Before 2.0.0: there was no layer stack; one Escape closed every open dialog, popover, menu and select at once.
+
+## Related
+
+- llms.overlay.txt — Popover's outside press
+- llms.menu-sub.txt — `isInsideMenuSubContent`

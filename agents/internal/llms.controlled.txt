@@ -1,0 +1,39 @@
+# sinwan-ui-core — internal/controlled
+
+> Source: src/internal/controlled.ts · Import: internal (used by every controllable root) · Types: dist/internal/controlled.d.ts
+
+## Purpose
+
+One rule for "controlled": a root is controlled through a prop when the prop is present, even if its value is `undefined`. In development, a present `undefined` value warns SW202, because the control would ignore input.
+
+## API
+
+- `isControlledProp(props, key, component): boolean` — `key in props`; in development (`process.env.NODE_ENV !== "production"`), warns `SW202` when the current value (a getter is called) is `undefined`: `<TabsRoot> value is undefined: the control is controlled with no value and ignores input. Omit value, or pass null or "" for an empty controlled value.`
+
+## How it works
+
+The check is guarded by `process.env.NODE_ENV`, left as is in `dist/`: the app's bundler replaces it, so production builds drop the warning and its text. The warning goes through `devWarn` from `sinwan/dev`, which prints only with Sinwan's development build (the plugins pick it outside production).
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler, development
+import { TabsRoot } from "sinwan-ui-core/controls";
+import { mount } from "sinwan/renderer";
+
+const warnings: string[] = [];
+console.warn = (...args: unknown[]) => void warnings.push(String(args[0]));
+let selected: string | undefined;
+mount(() => <TabsRoot value={selected} />, document.createElement("div"));
+console.log(warnings.some((w) => w.includes("SW202"))); // true
+```
+
+## Pitfalls
+
+- `value={state.value}` with a state that starts `undefined` makes the control controlled and frozen: start with `""` or `null`, or omit the prop until you have a value.
+- `ToggleRoot` uses its own `"pressed" in props` check and does not warn.
+
+## Related
+
+- llms.core.txt — `useControllableState`
+- ../llms.controls.txt, ../llms.overlay.txt — the roots

@@ -1,0 +1,51 @@
+# sinwan-ui-core — direction
+
+> Source: src/direction.tsx · Import: sinwan-ui-core/direction (also sinwan-ui-core) · Types: dist/direction.d.ts
+
+## Purpose
+
+Text direction for a subtree: `DirectionProvider` renders a `dir` wrapper and provides the direction, so keyboard primitives (tabs, radio groups) swap Left/Right in right-to-left layouts.
+
+## API
+
+- `DirectionProvider({ dir?, children? })` — a `<div dir data-slot="direction-provider">`. With `dir` it follows the prop (live); without it, it starts `ltr` and `setDir` changes it.
+- `DirectionKey: InjectionKey<DirectionApi>` — `DirectionApi`: `{ dir: { value: Direction }, setDir(dir) }` (`setDir` does nothing when `dir` is a prop). Components read `inject(DirectionKey)?.dir.value` where they need it (live).
+- `useDirection(): Computed<Direction>` — the nearest provider's direction (`"ltr"` without one), live: read `dir.value` where it is used.
+- Type `Direction` (`"ltr" | "rtl"`), `DirectionProviderProps`.
+
+## How it works
+
+`dir` is a signal (or a computed of the prop) behind `DirectionKey`; the wrapper's `dir` attribute and the controls' key handling read it.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { DirectionKey, DirectionProvider, useDirection } from "sinwan-ui-core/direction";
+import { inject } from "sinwan/component";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const dir = signal<"ltr" | "rtl">("ltr");
+export function Arrow() {
+  const dir = useDirection();
+  const api = inject(DirectionKey); // the same value, plus setDir
+  return <span title={api?.dir.value}>{dir.value === "rtl" ? "←" : "→"}</span>;
+}
+const root = document.createElement("div");
+mount(() => <DirectionProvider dir={dir.value}><Arrow /></DirectionProvider>, root);
+dir.value = "rtl";
+await nextTick();
+console.log(root.textContent, root.firstElementChild?.getAttribute("dir")); // ← rtl
+```
+
+## Pitfalls
+
+- `const d = useDirection().value` in a body copies it once: keep the computed and read `.value` where it is used.
+- Before 2.0.0: `useDirection()` returned the direction string at mount.
+- The provider adds a `div`: for the whole page, set `<html dir>` instead (sinwan-i18n's `syncDocument`) and still wrap the app so the controls know the direction.
+
+## Related
+
+- llms.controls.txt — RTL arrow keys
+- llms.menu-sub.txt — submenu keys

@@ -29,6 +29,11 @@ async function emitDeclarations(): Promise<void> {
   await $`bunx tsc -p tsconfig.build.json`.cwd(ROOT);
 }
 
+async function writeAgentPointers(): Promise<void> {
+  console.log("Writing agent doc pointers");
+  await $`bun run scripts/write-agent-pointers.ts`.cwd(ROOT);
+}
+
 async function readDist(): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   for await (const file of new Bun.Glob("**/*.js").scan(DIST)) {
@@ -95,6 +100,7 @@ async function main(): Promise<void> {
   const entrypoints = libraryEntrypoints(await discoverModules(SRC));
   await cleanDist();
   await emitDeclarations();
+  await writeAgentPointers();
   await buildLibrary(entrypoints);
   console.log("Build complete -> dist/");
 }

@@ -1,7 +1,8 @@
 import { onUnmounted, type SinwanNode } from "sinwan/component";
 import { computed, effect, signal, untrack, type Computed, type Signal } from "sinwan/reactivity";
 import { Presence, UiPortal } from "./core";
-import { useAnchorPosition } from "./floating";
+import { readDocumentRtl, useAnchorPosition } from "./floating";
+import { isKeyboardClick, useMenuFocus } from "./menu";
 
 export type MenuSubApi = {
   open: Signal<boolean> | Computed<boolean>;
@@ -9,6 +10,8 @@ export type MenuSubApi = {
   triggerEl: Signal<HTMLElement | null>;
   cancelClose: () => void;
   requestClose: (delayMs?: number) => void;
+  /** Set by the trigger handlers: the sub was opened with a key, so its first item gets focus. */
+  openedByKeyboard: boolean;
 };
 
 export type MenuSubOptions = {
@@ -23,7 +26,8 @@ export type MenuSubOptions = {
 export type MenuSubTriggerHandlers = {
   onMouseEnter: () => void;
   onMouseLeave: () => void;
-  onClick: () => void;
+  /** Pass the click event: a keyboard activation (Enter / Space) focuses the sub's first item. */
+  onClick: (event?: MouseEvent) => void;
   onKeyDown: (event: KeyboardEvent) => void;
 };
 
@@ -69,23 +73,38 @@ export function createMenuSubApi(options: MenuSubOptions): MenuSubApi {
     triggerEl,
     cancelClose,
     requestClose,
+    openedByKeyboard: false,
   };
 }
 
-/** Hover, click and ArrowRight open the sub (never toggle it closed); leaving starts the hover close delay. */
+/** Right to left at `el`: its nearest `dir` attribute, else the document's direction. */
+function isRtlAt(el: Element | null | undefined): boolean {
+  const scope = el?.closest("[dir]");
+  if (scope) return scope.getAttribute("dir") === "rtl";
+  return readDocumentRtl();
+}
+
+/**
+ * Hover, click and the arrow key toward the sub (ArrowRight, ArrowLeft in
+ * right-to-left layouts) open the sub (never toggle it closed); leaving starts
+ * the hover close delay.
+ */
 export function createMenuSubTriggerHandlers(api: MenuSubApi): MenuSubTriggerHandlers {
-  function openSub() {
+  function openSub(byKeyboard: boolean) {
     api.cancelClose();
-    if (!api.open.value) api.setOpen(true);
+    if (api.open.value) return;
+    api.openedByKeyboard = byKeyboard;
+    api.setOpen(true);
   }
   return {
-    onMouseEnter: openSub,
+    onMouseEnter: () => openSub(false),
     onMouseLeave: () => api.requestClose(),
-    onClick: openSub,
+    onClick: (event) => openSub(event ? isKeyboardClick(event) : false),
     onKeyDown: (event) => {
-      if (event.key !== "ArrowRight") return;
+      const target = event.currentTarget instanceof Element ? event.currentTarget : api.triggerEl.value;
+      if (event.key !== (isRtlAt(target) ? "ArrowLeft" : "ArrowRight")) return;
       event.preventDefault();
-      openSub();
+      openSub(true);
     },
   };
 }
@@ -118,6 +137,30 @@ export function MenuSubContentLayer(props: MenuSubContentLayerProps) {
   function subState() {
     return props.api.open.value ? "open" : "closed";
   }
+  const focus = useMenuFocus({
+    open: () => props.api.open.value,
+    content: contentEl,
+    trigger: props.api.triggerEl,
+    close: () => props.api.setOpen(false),
+    openedByKeyboard: () => props.api.openedByKeyboard,
+    restoreFromBody: false,
+  });
+  // The key back toward the parent menu (ArrowLeft, ArrowRight in RTL) and
+  // Escape close only this sub; focus returns to its trigger.
+  function onKeyDown(event: KeyboardEvent) {
+    const el = contentEl.value;
+    if (!el) return;
+    const back = isRtlAt(el) ? "ArrowRight" : "ArrowLeft";
+    if (event.key === back || event.key === "Escape") {
+      const from = event.target instanceof Element ? event.target : null;
+      if (from && from.closest('[role="menu"]') !== el) return;
+      event.preventDefault();
+      event.stopPropagation();
+      props.api.setOpen(false);
+      return;
+    }
+    focus.onKeyDown(event);
+  }
   return (
     <Presence
       present={props.api.open.value}
@@ -125,12 +168,15 @@ export function MenuSubContentLayer(props: MenuSubContentLayerProps) {
       <UiPortal>
         <div
           data-slot={props.slot}
+          role="menu"
+          tabIndex={-1}
           data-state={subState}
           data-side={side.value}
           class={props.class}
           style={style.value}
           onmouseenter={() => props.api.cancelClose()}
           onmouseleave={() => props.api.requestClose()}
+          onkeydown={onKeyDown}
           ref={(el: HTMLElement | null) => {
             contentEl.value = el;
           }}

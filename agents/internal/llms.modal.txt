@@ -1,0 +1,51 @@
+# sinwan-ui-core — internal/modal
+
+> Source: src/internal/modal.ts · Import: internal (modal `DialogContent`) · Types: dist/internal/modal.d.ts
+
+## Purpose
+
+What a modal layer does to the rest of the page while open: no page scroll, and screen readers stay in the layer.
+
+## API
+
+- `enterModal(layer: HTMLElement): () => void` — locks `body` scroll (`overflow: hidden`, the scrollbar width added as `padding-right`) and sets `aria-hidden="true"` on the other top-level children of `body` (not on live regions `[aria-live]`, overlays `[data-slot$='-overlay']`, `[data-sinwan-keep-visible]`, scripts and styles, nor on elements already hidden). Returns the release, which restores exactly what it changed. Locks nest: scroll comes back when the last one is released.
+
+## How it works
+
+A module counter for the scroll lock (the body's previous `overflow`/`padding-right` saved by the first lock); each call records the elements it hid.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler: through a modal dialog
+import { DialogContent, DialogRoot, DialogTitle } from "sinwan-ui-core/overlay";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const toasts = document.createElement("section");
+toasts.setAttribute("aria-live", "polite");
+document.body.appendChild(toasts);
+const open = signal(true);
+const app = document.createElement("main");
+document.body.appendChild(app);
+mount(() => (
+  <DialogRoot open={open.value} onOpenChange={(v: boolean) => (open.value = v)}>
+    <DialogContent>
+      <DialogTitle>T</DialogTitle>
+    </DialogContent>
+  </DialogRoot>
+), app);
+await nextTick();
+console.log(document.body.style.overflow, app.getAttribute("aria-hidden"), toasts.hasAttribute("aria-hidden")); // hidden true false
+open.value = false;
+await nextTick();
+console.log(document.body.style.overflow === "", app.hasAttribute("aria-hidden")); // true false
+```
+
+## Pitfalls
+
+- Mark app-level layers that must stay reachable while a dialog is open (a toaster without `aria-live`) with `data-sinwan-keep-visible`.
+
+## Related
+
+- ../llms.overlay.txt — `DialogRoot`'s `modal`

@@ -1,0 +1,94 @@
+# sinwan-ui-core — menu
+
+> Source: src/menu.ts · Import: sinwan-ui-core/menu (also sinwan-ui-core) · Types: dist/menu.d.ts
+
+## Purpose
+
+Keyboard behaviour shared by menus (dropdown, context menu, menubar and their submenus, llms.menu-sub.txt): focus moves into a menu when it opens and back to its trigger when it closes; ArrowDown / ArrowUp (wrapping), Home / End and a typed letter move between items; Tab closes the menu.
+
+## API
+
+- `MENU_ITEM_SELECTOR` — `[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]`.
+- `getMenuItems(menu: HTMLElement): HTMLElement[]` — the menu's own enabled, visible items in DOM order. Items of a nested `role="menu"` belong to that menu; `disabled`, `aria-disabled="true"`, `data-disabled` (any value but `"false"`) and items inside `[hidden]` are skipped.
+- `focusMenuItem(menu, which: "first" | "last"): boolean` — focuses that item; false when there is none.
+- `isKeyboardClick(event: MouseEvent): boolean` — `event.detail === 0`: a click fired by Enter / Space on a button.
+- `handleMenuKeyDown(event: KeyboardEvent, menu: HTMLElement, options?: MenuKeyDownOptions): boolean` — handles one keydown inside `menu`: ArrowDown / ArrowUp, Home, End, a printable character (the next item whose text starts with it), Tab (`options.onTab()`; the key is not prevented, so focus moves on). Returns true when it moved focus (the event is then `preventDefault`ed). Keys whose target belongs to a nested menu, and keys with Ctrl / ⌘ / Alt, are left alone.
+- `MenuKeyDownOptions` — `{ onTab?: () => void }`.
+- `useMenuFocus(options: MenuFocusOptions): MenuFocusReturn` — call in the menu content's component body. Options: `open()` (read in an effect), `content` and `trigger` (`{ value: HTMLElement | null }`, e.g. signals set from `ref`s), `close()` (used on Tab), `openedByKeyboard?()` (also focus the first item — a submenu opened with a key), `restoreFromBody?` (default true: also refocus the trigger when focus was lost to `<body>`). Returns `markOpenedByKeyboard(event)` (call from the trigger's click or opening key) and `onKeyDown(event)` (put on the content element).
+- Types: `MenuKeyDownOptions`, `MenuFocusOptions`, `MenuFocusReturn`.
+
+## How it works
+
+`useMenuFocus` runs one effect over `open()` and `content.value`. Once per opening, after the content is in the page, a microtask focuses the first item when the menu was opened from the keyboard (`markOpenedByKeyboard` saw a `KeyboardEvent` or a click with `detail` 0), else the content element itself (give it `tabIndex={-1}`), so Arrow keys work without highlighting an item after a mouse click. When `open()` turns false and focus was inside the content (or lost to `<body>`), the trigger is focused again.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler
+import { handleMenuKeyDown, focusMenuItem, getMenuItems, useMenuFocus } from "sinwan-ui-core/menu";
+import { mount } from "sinwan/renderer";
+import { nextTick, signal } from "sinwan/reactivity";
+
+const open = signal(false);
+const trigger = signal<HTMLElement | null>(null);
+const content = signal<HTMLElement | null>(null);
+function Menu() {
+  const focus = useMenuFocus({ open: () => open.value, content, trigger, close: () => (open.value = false) });
+  return (
+    <div>
+      <button
+        id="trigger"
+        ref={(el: HTMLElement | null) => (trigger.value = el)}
+        onclick={(event: MouseEvent) => {
+          focus.markOpenedByKeyboard(event);
+          open.value = !open.value;
+        }}
+      >
+        Actions
+      </button>
+      <div role="menu" tabIndex={-1} hidden={!open.value} ref={(el: HTMLElement | null) => (content.value = el)} onkeydown={focus.onKeyDown}>
+        <button role="menuitem">Copy</button>
+        <button role="menuitem" disabled>Cut</button>
+        <button role="menuitem">Paste</button>
+        <button role="menuitem">Print</button>
+      </div>
+    </div>
+  );
+}
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(Menu, root);
+const menu = root.querySelector<HTMLElement>("[role=menu]")!;
+const key = (name: string) =>
+  document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+const button = root.querySelector<HTMLElement>("#trigger")!;
+button.focus();
+button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })); // Enter on the button
+await nextTick();
+await Promise.resolve();
+console.log(getMenuItems(menu).map((item) => item.textContent).join(",")); // Copy,Paste,Print
+console.log(document.activeElement?.textContent); // Copy
+key("ArrowDown");
+key("p");
+console.log(document.activeElement?.textContent); // Print
+key("Tab"); // closes; focus goes back to the trigger
+await nextTick();
+console.log(open.value, document.activeElement?.id); // false trigger
+
+console.log(focusMenuItem(document.createElement("div"), "first"), handleMenuKeyDown(new KeyboardEvent("keydown", { key: "ArrowDown" }), menu)); // false false
+```
+
+## Pitfalls
+
+- Give the content `role="menu"` and `tabIndex={-1}`: a pointer opening focuses the content element itself.
+- Call `markOpenedByKeyboard` before the open state changes (in the same click / keydown handler); the choice between "first item" and "content" is made when the content first appears.
+- `getMenuItems` skips items inside `[hidden]`: a closed menu kept in the page with `hidden` has none.
+- Typeahead matches the first letter of each item's text content, trimmed and lowercased.
+- `handleMenuKeyDown` only moves focus between items; opening and closing a submenu (ArrowRight / ArrowLeft, Escape) is `MenuSubContentLayer`'s job (llms.menu-sub.txt).
+- New in 2.0.0 (the sinwan-ui registry menus had no keyboard navigation before).
+
+## Related
+
+- llms.menu-sub.txt — submenus use `useMenuFocus` and close on ArrowLeft / Escape
+- llms.core.txt — `usePartId` for `aria-controls` ids
+- llms.overlay.txt — dialogs and popovers manage focus themselves

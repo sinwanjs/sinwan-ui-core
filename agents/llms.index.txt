@@ -1,0 +1,46 @@
+# sinwan-ui-core — index
+
+> Source: src/index.ts · Import: sinwan-ui-core · Types: dist/index.d.ts
+
+## Purpose
+
+The root barrel: everything of every subpath. Subpaths keep bundles smaller; the barrel is convenient.
+
+## API
+
+| Subpath | Exports | Doc |
+| --- | --- | --- |
+| `sinwan-ui-core/core` | `Presence`, `UiPortal`, `useControllableState`, `usePartId`, `getFocusableElements`, `trapFocus` (+ floating helpers) | llms.core.txt |
+| `sinwan-ui-core/overlay` | Dialog, Collapsible, Popover, Tooltip parts, `OpenApi`, keys | llms.overlay.txt |
+| `sinwan-ui-core/controls` | Tabs, RadioGroup, Accordion, Checkbox, Switch, Toggle, ToggleGroup | llms.controls.txt |
+| `sinwan-ui-core/floating` | `useAnchorPosition`, `usePointPosition`, `computePosition`, `estimatePosition`, placement helpers | llms.floating.txt |
+| `sinwan-ui-core/dismiss` | `useDismissLayer`, `pushDismissLayer`, `isTopDismissLayer`, `isDismissExemptPointerTarget` | llms.dismiss.txt |
+| `sinwan-ui-core/menu` | `useMenuFocus`, `handleMenuKeyDown`, `getMenuItems`, `focusMenuItem`, `isKeyboardClick`, `MENU_ITEM_SELECTOR` | llms.menu.txt |
+| `sinwan-ui-core/menu-sub` | `createMenuSubApi`, `createMenuSubTriggerHandlers`, `isInsideMenuSubContent`, `MenuSubContentLayer` | llms.menu-sub.txt |
+| `sinwan-ui-core/slot` | `Slot` | llms.slot.txt |
+| `sinwan-ui-core/types` | prop aliases, `isSinwanElement`, `flattenChildren` | llms.types.txt |
+| `sinwan-ui-core/theme` | `ThemeProvider`, `useTheme`, `ThemeToggle`, `discoverPalettes`, `BUILT_IN_PALETTES`, `ThemeKey` | llms.theme.txt |
+| `sinwan-ui-core/direction` | `DirectionProvider`, `useDirection`, `DirectionKey` | llms.direction.txt |
+
+## How it works
+
+`export *` from each module. The package is ESM, `sideEffects: false`, built per entry with shared chunks; `sinwan` is a peer (`>=2.6.1 <3.0.0`) and `@floating-ui/dom` a dependency.
+
+## Examples
+
+```ts
+// any environment (Bun)
+import * as core from "sinwan-ui-core";
+import * as overlay from "sinwan-ui-core/overlay";
+
+console.log(core.DialogRoot === overlay.DialogRoot, typeof core.useAnchorPosition, typeof core.ThemeProvider); // true function function
+```
+
+## Pitfalls
+
+- Install one copy of `sinwan`: the primitives' context keys and signals must be the app's.
+- Compile the app with bun-plugin-sinwan or vite-plugin-sinwan: the primitives expect live props.
+
+## Related
+
+- llms.txt — the rules and the index of every doc

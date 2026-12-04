@@ -36,6 +36,9 @@ jobs:
       - name: Check package exports
         run: bun run exports:check
 
+      - name: Agent docs
+        run: bun run check:agents
+
   # ─── Test + Coverage ───────────────────────────────────────
   test:
     name: Test + Coverage

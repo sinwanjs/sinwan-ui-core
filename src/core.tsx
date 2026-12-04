@@ -1,7 +1,8 @@
-import { cc, onMounted, onUnmounted, type SinwanNode } from "sinwan/component";
+import { cc, onUnmounted, type SinwanNode } from "sinwan/component";
 import { Portal as SinwanPortal, Show } from "sinwan/control-flow";
 import { effect, signal, untrack, type Signal } from "sinwan/reactivity";
 import { isControlledProp } from "./internal/controlled";
+import { treeId } from "./internal/ids";
 
 export type PresenceProps = {
   present?: boolean;
@@ -97,16 +98,17 @@ export function useControllableState<T>(options: {
     options.onChange?.(next);
   };
 
-  onMounted(() => {
-    const sync = () => {
-      if (!isControlled) return;
+  // A controlled value follows its source as soon as it changes (an effect
+  // over the getter; disposed with the component). `undefined` keeps the last
+  // value (SW202 already reported it).
+  if (isControlled) {
+    effect(() => {
       const v = read();
-      if (v !== undefined && v !== state.value) state.value = v;
-    };
-    sync();
-    const id = window.setInterval(sync, 16);
-    onUnmounted(() => window.clearInterval(id));
-  });
+      untrack(() => {
+        if (v !== undefined && v !== state.value) state.value = v;
+      });
+    });
+  }
 
   return [state, setState];
 }
@@ -155,3 +157,13 @@ export {
 } from "./floating";
 
 export { signal, Show, SinwanPortal };
+
+/**
+ * A stable id for linking a component's parts (`aria-controls`,
+ * `aria-activedescendant`, `aria-labelledby`): from the component's place in
+ * the tree, so server-rendered and hydrated ids match; unique per mount
+ * otherwise. Call in a component body. Ids start with `sinwan-ui-<prefix>-`.
+ */
+export function usePartId(prefix: string): string {
+  return treeId(prefix);
+}

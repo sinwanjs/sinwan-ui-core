@@ -541,7 +541,7 @@ describe("DirectionProvider", () => {
   test("sets dir and useDirection reads it", () => {
     let seen = "";
     const Child = () => {
-      seen = useDirection();
+      seen = useDirection().value;
       return <span>{seen}</span>;
     };
     const { unmount } = mountUi(() => (
@@ -552,7 +552,7 @@ describe("DirectionProvider", () => {
     expect(seen).toBe("rtl");
     expect(query('[data-slot="direction-provider"]').getAttribute("dir")).toBe("rtl");
     unmount();
-    expect(withSetup(() => useDirection())).toBe("ltr");
+    expect(withSetup(() => useDirection()).value).toBe("ltr");
   });
 
   test("live dir prop updates the wrapper and ignores setDir", async () => {

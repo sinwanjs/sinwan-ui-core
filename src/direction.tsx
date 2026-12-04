@@ -1,5 +1,5 @@
 import { cc, inject, provide, type InjectionKey, type SinwanNode } from "sinwan/component";
-import { computed, signal } from "sinwan/reactivity";
+import { computed, signal, type Computed } from "sinwan/reactivity";
 
 export type Direction = "ltr" | "rtl";
 
@@ -37,7 +37,11 @@ export const DirectionProvider = cc<DirectionProviderProps>((props) => {
   );
 });
 
-export function useDirection(): Direction {
-  const api = inject(DirectionKey);
-  return api?.dir.value ?? "ltr";
+/**
+ * The direction of the nearest `DirectionProvider` (`ltr` without one), as a
+ * computed: read `dir.value` where it is used, so it follows the provider.
+ */
+export function useDirection(): Computed<Direction> {
+  const api = inject(DirectionKey, null);
+  return computed(() => api?.dir.value ?? "ltr");
 }

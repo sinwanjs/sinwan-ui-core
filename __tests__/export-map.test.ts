@@ -30,6 +30,7 @@ const PUBLIC_MODULES = [
   "direction",
   "dismiss",
   "floating",
+  "menu",
   "menu-sub",
   "overlay",
   "slot",
@@ -125,7 +126,7 @@ describe("runExportMap", () => {
     const stderr = collect();
     expect(await runExportMap(["--check"], ROOT, { stdout, stderr })).toBe(0);
     expect(stderr.text()).toBe("");
-    expect(stdout.text()).toContain("package.json exports match 11 generated entries");
+    expect(stdout.text()).toContain("package.json exports match 12 generated entries");
   });
 
   test("--check fails on drift and --write regenerates", async () => {

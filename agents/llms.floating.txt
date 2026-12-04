@@ -1,0 +1,47 @@
+# sinwan-ui-core — floating
+
+> Source: src/floating.ts · Import: sinwan-ui-core/floating (also sinwan-ui-core, sinwan-ui-core/core) · Types: dist/floating.d.ts
+
+## Purpose
+
+Positions a fixed layer (popover, tooltip, menu, submenu, context menu) next to a trigger or at a pointer, with `@floating-ui/dom` (offset, flip, shift) and its `autoUpdate` while open. Returns a style signal to bind on the layer.
+
+## API
+
+- `useAnchorPosition(options: UseAnchorPositionOptions): FloatingPosition` — call in a component body. Options: `open` and `trigger` (signals or computeds), `content?` (signal of the layer element, for its real size and `autoUpdate`), `placement?` (`"top" | "right" | "bottom" | "left"`, default bottom), `align?` (`"start" | "center" | "end"`), `gap?` (default 8), `fallbackSize?` (size before the layer is measured), `extra?(anchorRect)` (more style keys, e.g. `minWidth`).
+- `usePointPosition(options: UsePointPositionOptions): FloatingPosition` — the same at `point` (a signal of `{ x, y }`), placement `bottom-start`.
+- `FloatingPosition`: `style` (`Signal<FloatingStyle>`: `position: fixed`, `top`, `left`, `zIndex: 50`, plus `extra`), `ready`, `side` (the side after flipping, for `data-side`), `present` (a getter that places now and returns whether it is open).
+- `computePosition(anchorRect, size, placement?, align?, gap?): Promise<{ top, left, placement }>` — one async Floating UI pass on a rect (falls back to `estimatePosition` on error). `estimatePosition(...)` — the synchronous first-paint position (offset and align, clamped 8 px inside the viewport, no flip).
+- Helpers: `toFloatingPlacement(placement, align)` (`bottom-start`), `basePlacement("top-end")` (`top`), `createRectReference(rect)`, `createPointReference(x, y)`, `createSizeFloating(w, h)` (Floating UI virtual elements), `readDocumentRtl()`.
+- Types: `Placement`, `Align`, `RectLike`, `VirtualClientRect`, `FloatingStyle`, `FloatingPosition`, `UseAnchorPositionOptions`, `UsePointPositionOptions`.
+
+## How it works
+
+On mount, an effect watches `open`, `trigger` and `content`: when open, it writes the estimated position at once, then refines asynchronously with Floating UI and keeps refining through `autoUpdate` (scroll, resize) until closed or unmounted. A generation counter drops results of stale passes.
+
+## Examples
+
+```ts
+// browser or any environment: one positioning pass without a component
+import { computePosition, estimatePosition, toFloatingPlacement } from "sinwan-ui-core/floating";
+import { Window } from "happy-dom";
+
+const window = new Window({ width: 1024, height: 768 });
+Object.assign(globalThis, { window, document: window.document });
+const anchor = { top: 100, left: 200, bottom: 132, right: 300, width: 100, height: 32 };
+console.log(JSON.stringify(estimatePosition(anchor, { width: 160, height: 80 }, "bottom", "start", 8)), toFloatingPlacement("top", "end")); // {"top":140,"left":200} top-end
+const placed = await computePosition(anchor, { width: 160, height: 80 }, "bottom", "center", 8);
+console.log(placed.top, placed.left, placed.placement); // 140 170 bottom
+```
+
+## Pitfalls
+
+- **Options are read once**: `placement`, `align`, `gap` and `fallbackSize` are taken at setup; a prop that changes them later is ignored (remount the layer).
+- Bind `content` to the layer's `ref` (`ref={(el) => (contentEl.value = el)}`): without it Floating UI uses `fallbackSize` and no `autoUpdate` runs.
+- The layer is `position: fixed` with `z-index: 50`; a transformed ancestor breaks fixed positioning, so render layers in a portal (`UiPortal`).
+- In tests (happy-dom) every rect is 0: positions are not meaningful there.
+
+## Related
+
+- llms.overlay.txt, llms.menu-sub.txt — the layers that use it
+- llms.core.txt — re-exports these helpers

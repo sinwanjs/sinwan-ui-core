@@ -1,0 +1,46 @@
+# sinwan-ui-core — internal/ids
+
+> Source: src/internal/ids.ts · Import: internal (Dialog, Tooltip, Tabs) · Types: dist/internal/ids.d.ts
+
+## Purpose
+
+Ids that link parts (`aria-labelledby`, `aria-controls`, `aria-describedby`) and survive server rendering: the same in the server HTML and after `hydrate`.
+
+## API
+
+- `treeId(prefix): string` — call in a component body. With a tree position (server renders and `hydrate`, sinwan 2.6.1+): `sinwan-ui-<prefix>-t<path>` (`sinwan-ui-tabs-t0_1_2`). Without one (`mount`): `sinwan-ui-<prefix>-<n>`, unique in the page.
+
+## How it works
+
+Reads `getCurrentInstance().idPath`, the component's position in the tree, which Sinwan assigns identically on the server and while hydrating.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler: ids through Tabs
+import { TabsList, TabsRoot, TabsTrigger } from "sinwan-ui-core/controls";
+import { mount } from "sinwan/renderer";
+
+export function Tabs() {
+  return (
+    <TabsRoot defaultValue="a">
+      <TabsList>
+        <TabsTrigger value="a">A</TabsTrigger>
+      </TabsList>
+    </TabsRoot>
+  );
+}
+const first = document.createElement("div");
+const second = document.createElement("div");
+mount(Tabs, first);
+mount(Tabs, second);
+console.log(first.querySelector("[role=tab]")!.id !== second.querySelector("[role=tab]")!.id); // true
+```
+
+## Pitfalls
+
+- Call during setup (it reads the current component).
+
+## Related
+
+- ../llms.controls.txt, ../llms.overlay.txt — the parts that use it

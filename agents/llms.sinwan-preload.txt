@@ -1,0 +1,33 @@
+# sinwan-ui-core — sinwan-preload
+
+> Source: src/sinwan-preload.ts · Import: not published (development and tests only) · Types: none
+
+## Purpose
+
+A Bun preload (`bunfig.toml`) for this repository's own tests and scripts: it compiles `.tsx`/`.jsx` with sinwan-compiler (`derivedLocals: true`, `hoist: true`, `dev: false`) so the primitives behave in tests as in an app. It is not part of the package (`scripts/export-map.ts` lists it as private) and exports nothing.
+
+## API
+
+None: importing it registers a Bun plugin with an `onLoad` for `.[tj]sx` files. A compile error becomes a module that throws it.
+
+## How it works
+
+`plugin({ setup(build) { build.onLoad(...) } })` with `transformJSX` from sinwan-compiler. No resolve hook, cache or HMR (so a test run exits).
+
+## Examples
+
+```ts
+// any environment (Bun): the preload has no exports; the package does not ship it
+import { readFileSync } from "node:fs";
+
+const pkg = JSON.parse(readFileSync(new URL("../node_modules/sinwan-ui-core/package.json", import.meta.url), "utf8"));
+console.log(Object.keys(pkg.exports).some((key: string) => key.includes("preload"))); // false
+```
+
+## Pitfalls
+
+- Apps use bun-plugin-sinwan or vite-plugin-sinwan, not this file.
+
+## Related
+
+- llms.index.txt — what the package publishes

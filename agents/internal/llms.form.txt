@@ -1,0 +1,43 @@
+# sinwan-ui-core — internal/form
+
+> Source: src/internal/form.ts · Import: internal (Checkbox, Switch, RadioGroup) · Types: dist/internal/form.d.ts
+
+## Purpose
+
+Form reset for controls that keep their own state: when the `<form>` of a control's hidden input is reset, the control returns to its default.
+
+## API
+
+- `useFormReset(input: () => HTMLInputElement | null, reset: () => void): void` — call in a component body; on mount, listens to the input's form `reset` event and runs `reset` after the browser reset the fields. Nothing happens without an input or a form.
+
+## How it works
+
+`input()?.form` on mount; the listener is removed on unmount.
+
+## Examples
+
+```tsx
+// browser (happy-dom), compiled by sinwan-compiler: through a checkbox in a form
+import { CheckboxRoot } from "sinwan-ui-core/controls";
+import { mount } from "sinwan/renderer";
+import { nextTick } from "sinwan/reactivity";
+
+const root = document.createElement("div");
+document.body.appendChild(root);
+mount(() => <form><CheckboxRoot name="terms" defaultChecked={false} /></form>, root);
+root.querySelector<HTMLElement>("[role=checkbox]")!.click();
+await nextTick();
+console.log(root.querySelector("[role=checkbox]")!.getAttribute("aria-checked")); // true
+root.querySelector("form")!.reset();
+await nextTick();
+await nextTick();
+console.log(root.querySelector("[role=checkbox]")!.getAttribute("aria-checked")); // false
+```
+
+## Pitfalls
+
+- The control needs a `name` (no hidden input, no reset).
+
+## Related
+
+- ../llms.controls.txt — the controls

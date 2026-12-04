@@ -9,9 +9,11 @@ import {
   type SinwanComponent,
   type SinwanNode,
 } from "sinwan/component";
-import { computed, signal, type Computed, type Signal } from "sinwan/reactivity";
+import { computed, effect, signal, untrack, type Computed, type Signal } from "sinwan/reactivity";
 import { Slot } from "./slot";
 import { isControlledProp } from "./internal/controlled";
+import { treeId } from "./internal/ids";
+import { enterModal } from "./internal/modal";
 
 import {
   Presence,
@@ -21,7 +23,7 @@ import {
   type Align,
   type Placement,
 } from "./core";
-import { isDismissExemptPointerTarget } from "./dismiss";
+import { isDismissExemptPointerTarget, useDismissLayer } from "./dismiss";
 import type { HeadingProps, ParagraphProps } from "./types";
 
 export type OpenApi = {
@@ -42,7 +44,12 @@ type OpenProps = {
 
 const REOPEN_LOCK_MS = 280;
 
-function createOpenState(props: OpenProps, component: string): OpenApi {
+/**
+ * `reopenLockMs`: after a close, opening is ignored for that long (the click
+ * that closed a popover must not reopen it through its trigger). Tooltips use
+ * 0: hovering back must reopen at once.
+ */
+function createOpenState(props: OpenProps, component: string, reopenLockMs = REOPEN_LOCK_MS): OpenApi {
   const openLocal = signal(props.defaultOpen ?? false);
   const open = isControlledProp(props, "open", component)
     ? computed(() => Boolean(props.open))
@@ -68,7 +75,7 @@ function createOpenState(props: OpenProps, component: string): OpenApi {
       if (Date.now() < reopenLockUntil) return;
     } else {
       if (pointerOverTrigger) hoverOpenBlocked = true;
-      reopenLockUntil = Date.now() + REOPEN_LOCK_MS;
+      reopenLockUntil = Date.now() + reopenLockMs;
     }
     set(value);
     props.onOpenChange?.(value);
@@ -106,13 +113,21 @@ function createOpenState(props: OpenProps, component: string): OpenApi {
 
 // ─── Dialog ─────────────────────────────────────────────────
 
-export const DialogKey: InjectionKey<OpenApi> = Symbol("sinwan-ui.dialog");
+/** A dialog's open state, and whether it is modal. */
+export type DialogApi = OpenApi & { modal: boolean };
+
+export const DialogKey: InjectionKey<DialogApi> = Symbol("sinwan-ui.dialog");
 
 export type DialogRootProps = {
   children?: SinwanNode;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Modal (default): while open, the page does not scroll and screen readers
+   * stay in the dialog (the rest of the page is `aria-hidden`). Read at setup.
+   */
+  modal?: boolean;
 };
 
 /** Which title and description name the open dialog (`aria-labelledby` / `aria-describedby`). */
@@ -124,13 +139,10 @@ export type DialogLabels = {
 
 export const DialogLabelsKey: InjectionKey<DialogLabels> = Symbol("sinwan-ui.dialog-labels");
 
-let dialogCount = 0;
-
 export const DialogRoot = cc<DialogRootProps>((props) => {
   const api = createOpenState(props, "DialogRoot");
-  provide(DialogKey, api);
-  dialogCount += 1;
-  provide(DialogLabelsKey, { title: signal<string | null>(null), description: signal<string | null>(null), baseId: `sinwan-ui-dialog-${dialogCount}` });
+  provide(DialogKey, { ...api, modal: props.modal ?? true });
+  provide(DialogLabelsKey, { title: signal<string | null>(null), description: signal<string | null>(null), baseId: treeId("dialog") });
   return <>{props.children}</>;
 });
 
@@ -181,9 +193,18 @@ export const DialogTrigger = cc<{
   const ref = (el: HTMLElement | null) => {
     api.triggerEl.value = el;
   };
+  function expanded() {
+    return api.open.value;
+  }
   if (asChild) {
     return (
-      <Slot class={className} onclick={onClick} ref={ref}>
+      <Slot
+        class={className}
+        aria-haspopup="dialog"
+        aria-expanded={expanded}
+        onclick={onClick}
+        ref={ref}
+      >
         {children}
       </Slot>
     );
@@ -193,6 +214,8 @@ export const DialogTrigger = cc<{
       type="button"
       class={className}
       data-slot="dialog-trigger"
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
       onclick={onClick}
       ref={ref}
     >
@@ -293,10 +316,29 @@ export const DialogContent = cc<{
     const labels = inject(DialogLabelsKey, null);
     let contentEl: HTMLElement | null = null;
     let previousFocus: HTMLElement | null = null;
+    // Only the topmost open layer handles Escape and Tab.
+    const layer = useDismissLayer(() => api.open.value);
+    // A modal dialog locks page scroll and hides the page from screen readers while open.
+    const contentNode = signal<HTMLElement | null>(null);
+    let releaseModal: (() => void) | undefined;
+    const release = () => {
+      releaseModal?.();
+      releaseModal = undefined;
+    };
+    if (api.modal) {
+      effect(() => {
+        const node = api.open.value ? contentNode.value : null;
+        untrack(() => {
+          if (node && !releaseModal) releaseModal = enterModal(node);
+          if (!node) release();
+        });
+      });
+      onUnmounted(release);
+    }
 
     onMounted(() => {
       function onKey(e: KeyboardEvent) {
-        if (!api.open.value) return;
+        if (!api.open.value || !layer.isTop()) return;
         if (e.key === "Escape") {
           onEscapeKeyDown?.(e);
           if (!e.defaultPrevented) api.setOpen(false);
@@ -335,6 +377,7 @@ export const DialogContent = cc<{
             data-vaul-drawer-direction={dataDrawerDirection}
             class={className}
             ref={function contentRef(el: HTMLElement | null) {
+              contentNode.value = el;
               if (el) {
                 contentEl = el;
                 previousFocus = document.activeElement as HTMLElement | null;
@@ -409,9 +452,12 @@ export const CollapsibleTrigger = cc<{
   const toggle = () => {
     api.setOpen(!api.open.value);
   };
+  function expanded() {
+    return api.open.value;
+  }
   if (asChild) {
     return (
-      <Slot class={className} onclick={toggle}>
+      <Slot class={className} aria-expanded={expanded} onclick={toggle}>
         {children}
       </Slot>
     );
@@ -421,9 +467,7 @@ export const CollapsibleTrigger = cc<{
       type="button"
       class={className}
       data-slot="collapsible-trigger"
-      aria-expanded={function expanded() {
-        return api.open.value;
-      }}
+      aria-expanded={expanded}
       onclick={toggle}
     >
       {children}
@@ -505,9 +549,18 @@ export const PopoverTrigger = cc<{
   const ref = (el: HTMLElement | null) => {
     api.triggerEl.value = el;
   };
+  function expanded() {
+    return api.open.value;
+  }
   if (asChild) {
     return (
-      <Slot class={className} onclick={onClick} ref={ref}>
+      <Slot
+        class={className}
+        aria-haspopup="dialog"
+        aria-expanded={expanded}
+        onclick={onClick}
+        ref={ref}
+      >
         {children}
       </Slot>
     );
@@ -517,9 +570,8 @@ export const PopoverTrigger = cc<{
       type="button"
       class={className}
       data-slot="popover-trigger"
-      aria-expanded={function expanded() {
-        return api.open.value;
-      }}
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
       onclick={onClick}
       ref={ref}
     >
@@ -548,6 +600,7 @@ export const PopoverContent = cc<{
   }) => {
     const api = inject(PopoverKey)!;
     const contentEl = signal<HTMLElement | null>(null);
+    const layer = useDismissLayer(() => api.open.value);
     const { style, side: resolvedSide } = useAnchorPosition({
       open: api.open,
       trigger: api.triggerEl,
@@ -571,7 +624,9 @@ export const PopoverContent = cc<{
         api.setOpen(false);
       }
       function onKey(e: KeyboardEvent) {
-        if (e.key === "Escape") {
+        // Open (not closing) and the topmost layer: a popover in a dialog
+        // closes alone, and a closing one does not report again.
+        if (e.key === "Escape" && api.open.value && layer.isTop()) {
           api.setOpen(false);
         }
       }
@@ -614,14 +669,30 @@ export const PopoverContent = cc<{
 
 // ─── Tooltip ────────────────────────────────────────────────
 
-export const TooltipKey: InjectionKey<OpenApi> = Symbol("sinwan-ui.tooltip");
+/** Close delay when the pointer leaves the trigger or the tooltip (so it can be hovered). */
+const TOOLTIP_CLOSE_MS = 100;
+
+/** A tooltip's open state, its delay and the id that describes its trigger. */
+export type TooltipApi = OpenApi & {
+  /** Opens after the delay (pointer); `cancelOpen` drops a pending open. */
+  scheduleOpen: () => void;
+  cancelOpen: () => void;
+  /** The content's id, for the trigger's `aria-describedby` while open. */
+  contentId: string;
+};
+
+export const TooltipKey: InjectionKey<TooltipApi> = Symbol("sinwan-ui.tooltip");
+
+/** The provider's default delay for the tooltips inside it. */
+export const TooltipProviderKey: InjectionKey<{ delayDuration: number }> = Symbol("sinwan-ui.tooltip-provider");
 
 export const TooltipProvider = cc<{
   children?: SinwanNode;
+  /** Milliseconds between the pointer entering a trigger and the tooltip opening (default 0). Focus opens at once. */
   delayDuration?: number;
-}>(({ children, delayDuration }) => {
-  void delayDuration;
-  return children ?? null;
+}>((props) => {
+  provide(TooltipProviderKey, { delayDuration: props.delayDuration ?? 0 });
+  return <>{props.children}</>;
 });
 
 export const TooltipRoot = cc<{
@@ -629,9 +700,34 @@ export const TooltipRoot = cc<{
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Overrides the provider's `delayDuration`. */
+  delayDuration?: number;
 }>((props) => {
-  const api = createOpenState(props, "TooltipRoot");
-  provide(TooltipKey, api);
+  const api = createOpenState(props, "TooltipRoot", 0);
+  const provider = inject(TooltipProviderKey, null);
+  let openTimer: number | undefined;
+  const cancelOpen = () => {
+    if (openTimer !== undefined) {
+      window.clearTimeout(openTimer);
+      openTimer = undefined;
+    }
+  };
+  const scheduleOpen = () => {
+    api.cancelClose();
+    cancelOpen();
+    if (api.open.value) return;
+    const delay = props.delayDuration ?? provider?.delayDuration ?? 0;
+    if (delay <= 0) {
+      api.setOpen(true);
+      return;
+    }
+    openTimer = window.setTimeout(() => {
+      openTimer = undefined;
+      api.setOpen(true);
+    }, delay);
+  };
+  onUnmounted(cancelOpen);
+  provide(TooltipKey, { ...api, scheduleOpen, cancelOpen, contentId: treeId("tooltip") });
   return <>{props.children}</>;
 });
 
@@ -641,21 +737,26 @@ export const TooltipTrigger = cc<{
   asChild?: boolean;
 }>(({ children, class: className, asChild }) => {
   const api = inject(TooltipKey)!;
-  const show = () => {
-    api.setOpen(true);
-  };
-  const hide = () => {
-    api.setOpen(false);
-  };
-  const ref = (el: HTMLElement | null) => {
-    api.triggerEl.value = el;
-  };
   const handlers = {
-    onmouseenter: show,
-    onmouseleave: hide,
-    onfocus: show,
-    onblur: hide,
-    ref,
+    onmouseenter: () => api.scheduleOpen(),
+    // Leaving starts a short close delay, so the pointer can reach the tooltip.
+    onmouseleave: () => {
+      api.cancelOpen();
+      if (api.open.value) api.requestClose(TOOLTIP_CLOSE_MS);
+    },
+    onfocus: () => {
+      api.cancelOpen();
+      api.cancelClose();
+      api.setOpen(true);
+    },
+    onblur: () => {
+      api.cancelOpen();
+      if (api.open.value) api.setOpen(false);
+    },
+    ref: (el: HTMLElement | null) => {
+      api.triggerEl.value = el;
+    },
+    "aria-describedby": () => (api.open.value ? api.contentId : undefined),
   };
   if (asChild) {
     return (
@@ -684,6 +785,7 @@ export const TooltipContent = cc<{
 }>(({ children, class: className, side = "top", sideOffset = 8 }) => {
   const api = inject(TooltipKey)!;
   const contentEl = signal<HTMLElement | null>(null);
+  const layer = useDismissLayer(() => api.open.value);
   const { style, side: resolvedSide } = useAnchorPosition({
     open: api.open,
     trigger: api.triggerEl,
@@ -692,6 +794,17 @@ export const TooltipContent = cc<{
     align: "center",
     gap: sideOffset,
     fallbackSize: { width: 120, height: 32 },
+  });
+
+  onMounted(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && api.open.value && layer.isTop()) {
+        api.cancelOpen();
+        api.setOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    onUnmounted(() => document.removeEventListener("keydown", onKey));
   });
 
   function tooltipState() {
@@ -704,11 +817,16 @@ export const TooltipContent = cc<{
       <UiPortal>
         <div
           role="tooltip"
+          id={api.contentId}
           data-slot="tooltip-content"
           data-state={tooltipState}
           data-side={resolvedSide.value}
           class={className}
           style={style.value}
+          onmouseenter={() => api.cancelClose()}
+          onmouseleave={() => {
+            if (api.open.value) api.requestClose(TOOLTIP_CLOSE_MS);
+          }}
           ref={(el: HTMLElement | null) => {
             contentEl.value = el;
           }}
