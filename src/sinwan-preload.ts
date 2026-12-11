@@ -1,5 +1,6 @@
 import { plugin } from "bun";
 import { transformJSX } from "sinwan-compiler";
+import { SINWAN_COMPILER_OPTIONS } from "../scripts/sinwan-compiler-options";
 
 // Minimal test-only transform plugin: applies the sinwan compiler with
 // derivedLocals: true so plain expressions in components are auto-promoted
@@ -11,12 +12,7 @@ plugin({
     build.onLoad({ filter: /\.[tj]sx$/ }, async (args) => {
       const code = await Bun.file(args.path).text();
       try {
-        const transformed = transformJSX(code, args.path, {
-          hoist: true,
-          explicitBindings: false,
-          derivedLocals: true,
-          dev: false,
-        });
+        const transformed = transformJSX(code, args.path, SINWAN_COMPILER_OPTIONS);
         return {
           contents: transformed.code,
           loader: args.path.endsWith("x") ? "tsx" : "ts",

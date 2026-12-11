@@ -1,6 +1,7 @@
 import { $ } from "bun";
 import { rm } from "node:fs/promises";
 import { sinwan } from "bun-plugin-sinwan";
+import { SINWAN_COMPILER_OPTIONS } from "./scripts/sinwan-compiler-options";
 import { checkLibraryDist, sourceUsesSinwan } from "./scripts/dist-check";
 import { discoverModules, distModuleFile, libraryEntrypoints, ROOT_ENTRY } from "./scripts/export-map";
 import pkg from "./package.json";
@@ -80,12 +81,7 @@ async function buildLibrary(entrypoints: readonly string[]): Promise<void> {
       asset: "assets/[name]-[hash].[ext]",
     },
     plugins: [
-      sinwan({
-        peerExternal: true,
-        dev: false,
-        derivedLocals: true,
-        hoist: true,
-      }),
+      sinwan({ ...SINWAN_COMPILER_OPTIONS, peerExternal: true, cache: false }),
     ],
     external: [...SINWAN_EXTERNALS],
   });

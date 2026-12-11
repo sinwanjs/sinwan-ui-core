@@ -39,6 +39,9 @@ jobs:
       - name: Agent docs
         run: bun run check:agents
 
+      - name: Check JSX diagnostics
+        run: bun run check:jsx
+
   # ─── Test + Coverage ───────────────────────────────────────
   test:
     name: Test + Coverage

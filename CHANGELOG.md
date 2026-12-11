@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this package uses [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] — Every Public Prop Stays Live
+
+sinwan-ui-core 2.1.0 needs **sinwan >= 2.7.0** (built with sinwan-compiler 2.x, whose output disposes computeds with their component).
+
+### Fixed
+
+- **Some props of exported components were read once.** The build ran bun-plugin-sinwan's cross-file analysis, which narrowed props to what this package's own files passed: `data-side`, `data-size`, `data-vaul-drawer-direction` and `data-slot` on dialog content, `data-variant`, `data-size` and `data-spacing` on toggle group items, and `children` of the portal and others kept their first value in apps that passed reactive ones (`<DialogContent data-side={side.value}>`). The build now compiles each file on its own (`cache: false`), so every prop of an exported component stays live.
+
+### Changed
+
+- **Built with sinwan-compiler 2.0.3 and bun-plugin-sinwan 2.0** (was 1.5.1 and 1.3): derived locals were already on; the peer range is `sinwan >=2.7.0 <3.0.0` (was `>=2.6.1`).
+- **One set of compiler options** (`scripts/sinwan-compiler-options.ts`) for the build, the test preload and the new `check:jsx`, so the tests run the code that ships. `check:jsx` (CI and `prepublishOnly`) compiles `src` in development mode and fails on any compiler diagnostic.
+
 ## [2.0.0] — Layer Stack, Modal Dialogs, Form Controls, Accessible Tooltips, Agent Docs
 
 sinwan-ui-core 2.0.0 needs **sinwan >= 2.6.1** (part ids from the component tree).
